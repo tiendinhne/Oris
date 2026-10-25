@@ -82,7 +82,7 @@ Thông báo SYSTEM, email và sự kiện hiện chỉ ghi ra log (`app/notify.p
 
 ## API người dùng
 
-Cần access token (trừ đăng ký, đăng nhập, xác minh, quên mật khẩu). Xem chi tiết và thử tại `/docs` của Auth (8001), Post (8002), Search (8005).
+Cần access token (trừ đăng ký, đăng nhập, xác minh, quên mật khẩu). Xem chi tiết và thử tại `/docs` của Auth (8001), Post (8002), Notification (8003), Feed (8004), Search (8005).
 
 | Service | API |
 |---|---|
@@ -160,7 +160,7 @@ Mở file migration vừa sinh trong `migrations/versions/` để kiểm tra tr�
 
 - http://localhost:8001/health → `{"service":"auth-service","database":"ok"}`
 - http://localhost:8002/health → `{"service":"post-service","database":"ok"}`
-- Tài liệu API tự sinh: http://localhost:8001/docs và http://localhost:8002/docs
+- Tài liệu API tự sinh (Swagger): http://localhost:8001/docs đến http://localhost:8005/docs
 
 Chứng minh mỗi service chỉ vào được database của mình:
 

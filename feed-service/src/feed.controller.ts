@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, HttpCode, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common'
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiSecurity, ApiTags } from '@nestjs/swagger'
 import { InjectDataSource } from '@nestjs/typeorm'
 import { DataSource } from 'typeorm'
 import { CurrentUser, InternalGuard, JwtGuard } from './auth.guard'
@@ -25,6 +26,7 @@ export class FeedController {
   constructor(@InjectDataSource() private db: DataSource) {}
 
   @Get('health')
+  @ApiTags('system') @ApiOperation({ summary: 'Kiểm tra trạng thái service' })
   async health() {
     await this.db.query('SELECT 1')
     return { service: 'feed-service', database: 'ok' }
@@ -48,6 +50,8 @@ export class FeedController {
   /** Bảng tin những người mình theo dõi, mới nhất trước. */
   @Get('feed')
   @UseGuards(JwtGuard)
+  @ApiTags('feed') @ApiBearerAuth() @ApiOperation({ summary: 'Bảng tin từ những người đang theo dõi' })
+  @ApiQuery({ name: 'cursor', required: false, description: 'Lấy từ next_cursor của trang trước' })
   async feed(@Req() req: { user: CurrentUser; headers: any }, @Query('cursor') cursor?: string) {
     let after = ''
     const params: any[] = [req.user.id]
@@ -75,6 +79,8 @@ export class FeedController {
   /** Khám phá: bài nhiều tương tác nhất 7 ngày qua (BR-FE2). Xếp theo điểm nên phân trang bằng offset. */
   @Get('feed/explore')
   @UseGuards(JwtGuard)
+  @ApiTags('feed') @ApiBearerAuth() @ApiOperation({ summary: 'Khám phá: bài nhiều tương tác nhất 7 ngày qua' })
+  @ApiQuery({ name: 'offset', required: false, description: 'Lấy từ next_offset của trang trước' })
   async explore(@Req() req: { user: CurrentUser; headers: any }, @Query('offset') offset?: string) {
     const off = Math.max(parseInt(offset ?? '0', 10) || 0, 0)
     const rows: any[] = await this.db.query(
@@ -91,22 +97,26 @@ export class FeedController {
 
   // ---------- Ẩn bài / ẩn mọi bài của một người (BR-FE3) ----------
   @Post('feed/hide/:postId') @HttpCode(204) @UseGuards(JwtGuard)
+  @ApiTags('feed') @ApiBearerAuth() @ApiOperation({ summary: 'Ẩn một bài viết khỏi bảng tin' })
   async hide(@Req() req: { user: CurrentUser }, @Param('postId') postId: string) {
     await this.db.query('INSERT INTO hidden_posts (user_id, post_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.user.id, uuid(postId, 'postId')])
   }
 
   @Delete('feed/hide/:postId') @HttpCode(204) @UseGuards(JwtGuard)
+  @ApiTags('feed') @ApiBearerAuth() @ApiOperation({ summary: 'Bỏ ẩn bài viết' })
   async unhide(@Req() req: { user: CurrentUser }, @Param('postId') postId: string) {
     await this.db.query('DELETE FROM hidden_posts WHERE user_id = $1 AND post_id = $2', [req.user.id, uuid(postId, 'postId')])
   }
 
   @Post('feed/mute/:userId') @HttpCode(204) @UseGuards(JwtGuard)
+  @ApiTags('feed') @ApiBearerAuth() @ApiOperation({ summary: 'Ẩn mọi bài của một người khỏi bảng tin' })
   async mute(@Req() req: { user: CurrentUser }, @Param('userId') userId: string) {
     if (userId === req.user.id) throw apiError(400, 'CANNOT_MUTE_SELF', 'Không thể tự ẩn chính mình')
     await this.db.query('INSERT INTO muted_users (user_id, muted_user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.user.id, uuid(userId, 'userId')])
   }
 
   @Delete('feed/mute/:userId') @HttpCode(204) @UseGuards(JwtGuard)
+  @ApiTags('feed') @ApiBearerAuth() @ApiOperation({ summary: 'Bỏ ẩn bài của một người' })
   async unmute(@Req() req: { user: CurrentUser }, @Param('userId') userId: string) {
     await this.db.query('DELETE FROM muted_users WHERE user_id = $1 AND muted_user_id = $2', [req.user.id, uuid(userId, 'userId')])
   }
@@ -116,6 +126,9 @@ export class FeedController {
   @Post('internal/events')
   @HttpCode(200)
   @UseGuards(InternalGuard)
+  @ApiTags('internal') @ApiSecurity('internal') @ApiOperation({ summary: '[Nội bộ] Nhận sự kiện từ Auth/Post để cập nhật bảng tin' })
+  @ApiBody({ schema: { type: 'object', required: ['name'], additionalProperties: true,
+    properties: { name: { type: 'string', example: 'PostCreated' } } } })
   async event(@Body() e: { name: string; [k: string]: any }) {
     const q = (sql: string, p: any[]) => this.db.query(sql, p)
     const score = (delta: number) =>

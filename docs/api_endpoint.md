@@ -13,7 +13,7 @@ Tài liệu này liệt kê **mọi endpoint hiện có** của 5 microservice, 
 - Gọi trực tiếp: `http://localhost:<cổng>/<path>`, ví dụ `http://localhost:8001/auth/login`.
 - Gọi qua user-web: `/api/<service>/<path>`; Vite **bỏ tiền tố** `/api/<service>` trước khi chuyển tiếp, nên `/api/auth/auth/login` tới service là `/auth/login`. Bảng bên dưới luôn ghi **path thật của service** (chưa có tiền tố proxy).
 - Tham số trong đường dẫn viết dạng `{ten}`.
-- Các service Python tự sinh Swagger tại `/docs` (ví dụ `http://localhost:8001/docs`).
+- Cả 5 service đều có Swagger tại `/docs` (ví dụ `http://localhost:8001/docs`, `http://localhost:8004/docs`).
 
 ## 1. Quy ước chung
 

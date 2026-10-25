@@ -38,7 +38,7 @@ async def _reindex_hashtags(db: AsyncSession, post_id, author_id, content, creat
                          {"p": post_id, "t": tag, "a": author_id, "c": created_at})
 
 
-@router.post("/events", dependencies=[Depends(internal_only)])
+@router.post("/events", summary="[Nội bộ] Nhận sự kiện từ Auth/Post để cập nhật chỉ mục", dependencies=[Depends(internal_only)])
 async def handle(e: Event, db: AsyncSession = Depends(get_db)):
     d = e.model_dump()
     uid = lambda k: uuid.UUID(str(d[k]))  # noqa: E731

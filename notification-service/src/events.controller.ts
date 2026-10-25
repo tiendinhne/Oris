@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Put, Post, HttpCode, Req, UseGuards } from '@nestjs/common'
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiSecurity, ApiTags } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { CurrentUser, InternalGuard, JwtGuard } from './auth.guard'
@@ -28,6 +29,7 @@ export class EventsController {
   @Post('internal/events')
   @HttpCode(200)
   @UseGuards(InternalGuard)
+  @ApiTags('internal') @ApiSecurity('internal') @ApiOperation({ summary: '[Nội bộ] Nhận sự kiện tương tác để tạo / gộp thông báo' })
   async event(@Body() e: EventDto) {
     if (e.recipient_id === e.actor_id) return { status: 'ignored' }
     const setting = await this.settings.findOneBy({ userId: e.recipient_id, type: e.type })
@@ -67,6 +69,7 @@ export class EventsController {
   /** Cài đặt từng loại; loại chưa có dòng nghĩa là bật cho mọi người. */
   @Get('notifications/settings')
   @UseGuards(JwtGuard)
+  @ApiTags('notifications') @ApiBearerAuth() @ApiOperation({ summary: 'Xem cài đặt nhận thông báo' })
   async getSettings(@Req() req: { user: CurrentUser }) {
     const rows = await this.settings.findBy({ userId: req.user.id })
     return CONFIGURABLE.map(type => {
@@ -77,6 +80,8 @@ export class EventsController {
 
   @Put('notifications/settings/:type')
   @UseGuards(JwtGuard)
+  @ApiTags('notifications') @ApiBearerAuth() @ApiOperation({ summary: 'Bật / tắt một loại thông báo' })
+  @ApiParam({ name: 'type', enum: [...CONFIGURABLE] })
   async putSetting(@Req() req: { user: CurrentUser }, @Param('type') type: string, @Body() dto: UpdateSettingDto) {
     if (!(CONFIGURABLE as readonly string[]).includes(type)) {
       throw apiError(404, 'UNKNOWN_NOTIFICATION_TYPE', 'Loại thông báo không hợp lệ')  // SYSTEM luôn bật

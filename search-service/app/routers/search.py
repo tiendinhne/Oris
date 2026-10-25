@@ -27,7 +27,7 @@ def _clean(q: str) -> str:
     return q
 
 
-@router.get("/search/users")
+@router.get("/search/users", summary="Tìm kiếm người dùng theo username")
 async def search_users(q: str = Query(max_length=50), offset: int = Query(0, ge=0),
                        me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Khớp tiền tố username, không dấu, không phân biệt hoa thường; người nhiều người theo dõi lên trước."""
@@ -41,7 +41,7 @@ async def search_users(q: str = Query(max_length=50), offset: int = Query(0, ge=
             "next_offset": offset + PAGE if len(rows) > PAGE else None}
 
 
-@router.get("/search/posts")
+@router.get("/search/posts", summary="Tìm kiếm bài viết theo nội dung")
 async def search_posts(request: Request, q: str = Query(max_length=100), offset: int = Query(0, ge=0),
                        me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Toàn văn, không dấu. Xếp theo độ khớp rồi độ phổ biến; nội dung đầy đủ lấy từ Post Service."""
@@ -65,7 +65,7 @@ async def search_posts(request: Request, q: str = Query(max_length=100), offset:
     return {"items": [posts[i] for i in ids if i in posts], "next_offset": offset + PAGE if len(rows) > PAGE else None}
 
 
-@router.get("/trending/hashtags")
+@router.get("/trending/hashtags", summary="Top 10 hashtag thịnh hành trong 24 giờ")
 async def trending(_: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Top 10 hashtag trong 24 giờ; tính lại khi dữ liệu cũ hơn 15 phút."""
     computed = await db.scalar(text("SELECT max(computed_at) FROM trending_hashtags"))

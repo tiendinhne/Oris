@@ -17,13 +17,19 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
 
 
-app = FastAPI(title="Post & Interaction Service", lifespan=lifespan)
+TAGS = [
+    {"name": "posts", "description": "Bài viết, trả lời, thích, đăng lại, báo cáo"},
+    {"name": "admin", "description": "Quản trị viên: kiểm duyệt bài viết và xử lý báo cáo"},
+    {"name": "system", "description": "Kiểm tra trạng thái service"},
+]
+
+app = FastAPI(title="Post & Interaction Service", openapi_tags=TAGS, lifespan=lifespan)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.include_router(posts.router)
 app.include_router(admin.router)
 
 
-@app.get("/health", tags=["system"])
+@app.get("/health", summary="Kiểm tra trạng thái service", tags=["system"])
 async def health(db: AsyncSession = Depends(get_db)):
     """Kiểm tra service chạy và kết nối được post_db."""
     await db.execute(text("SELECT 1"))

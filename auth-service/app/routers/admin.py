@@ -21,7 +21,7 @@ from app.services import moderation as mod
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 
-@router.get("/ping")
+@router.get("/ping", summary="[Admin] Kiểm tra quyền quản trị")
 async def ping(admin: CurrentUser = Depends(require_admin)):
     return {"service": settings.service_name, "admin": admin.username}
 
@@ -47,7 +47,7 @@ async def _to_items(db: AsyncSession, users: list[User]) -> list[AdminUserItem]:
     return items
 
 
-@router.get("/users", response_model=UserPage)
+@router.get("/users", summary="[Admin] Danh sách người dùng (lọc, tìm kiếm)", response_model=UserPage)
 async def list_users(status: UserStatus | None = None,
                      q: str | None = Query(None, description="Tìm theo email hoặc username"),
                      cursor: str | None = None, db: AsyncSession = Depends(get_db)):
@@ -70,12 +70,12 @@ async def _get_user(db: AsyncSession, user_id: uuid.UUID) -> User:
     return user
 
 
-@router.get("/users/{user_id}", response_model=AdminUserItem)
+@router.get("/users/{user_id}", summary="[Admin] Xem chi tiết một người dùng", response_model=AdminUserItem)
 async def get_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     return (await _to_items(db, [await _get_user(db, user_id)]))[0]
 
 
-@router.post("/users/lookup", response_model=list[UserBrief])
+@router.post("/users/lookup", summary="[Admin/Nội bộ] Tra cứu người dùng theo id cho Post Service", response_model=list[UserBrief])
 async def lookup_users(body: UserLookupRequest, db: AsyncSession = Depends(get_db)):
     """Cho Post Service đổi author_id ↔ username (hai DB tách rời nên phải hỏi qua API)."""
     if not body.ids and not body.usernames:
@@ -85,7 +85,7 @@ async def lookup_users(body: UserLookupRequest, db: AsyncSession = Depends(get_d
     return [UserBrief(id=u.id, username=u.username, display_name=u.display_name, status=u.status.value) for u in users]
 
 
-@router.post("/users/{user_id}/ban", response_model=AdminUserItem)
+@router.post("/users/{user_id}/ban", summary="[Admin] Khóa tài khoản người dùng", response_model=AdminUserItem)
 async def ban(user_id: uuid.UUID, body: BanRequest, admin: CurrentUser = Depends(require_admin),
               db: AsyncSession = Depends(get_db)):
     user = await _get_user(db, user_id)
@@ -94,7 +94,7 @@ async def ban(user_id: uuid.UUID, body: BanRequest, admin: CurrentUser = Depends
     return (await _to_items(db, [user]))[0]
 
 
-@router.post("/users/{user_id}/unban", response_model=AdminUserItem)
+@router.post("/users/{user_id}/unban", summary="[Admin] Mở khóa tài khoản người dùng", response_model=AdminUserItem)
 async def unban(user_id: uuid.UUID, body: UnbanRequest, admin: CurrentUser = Depends(require_admin),
                 db: AsyncSession = Depends(get_db)):
     """BR-AD1-05: mở khóa thủ công bắt buộc ghi lý do."""
@@ -106,7 +106,7 @@ async def unban(user_id: uuid.UUID, body: UnbanRequest, admin: CurrentUser = Dep
 
 # ---------- Nhật ký thao tác ----------
 
-@router.get("/audit-logs", response_model=AuditLogPage)
+@router.get("/audit-logs", summary="[Admin] Xem nhật ký thao tác quản trị", response_model=AuditLogPage)
 async def list_audit_logs(action: AuditAction | None = None,
                           days: int | None = Query(None, ge=1, description="Chỉ lấy N ngày gần nhất"),
                           cursor: str | None = None, db: AsyncSession = Depends(get_db)):
@@ -128,7 +128,7 @@ async def list_audit_logs(action: AuditAction | None = None,
 
 # ---------- Post Service báo về ----------
 
-@router.post("/moderation-events", response_model=ModerationResult)
+@router.post("/moderation-events", summary="[Admin/Nội bộ] Ghi nhận thao tác kiểm duyệt từ Post Service", response_model=ModerationResult)
 async def moderation_event(body: ModerationEvent, admin: CurrentUser = Depends(require_admin),
                            db: AsyncSession = Depends(get_db)):
     """Ghi nhật ký cho thao tác admin bên Post; nếu nội dung bị xóa thì tính vi phạm cho tác giả."""

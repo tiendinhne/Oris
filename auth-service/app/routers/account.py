@@ -87,7 +87,7 @@ async def _send_otp(db: AsyncSession, user: User) -> None:
     send_email(user.email, "Mã xác minh Oris", f"Mã của bạn là {code}, hiệu lực 10 phút.")
 
 
-@router.post("/register", status_code=201)
+@router.post("/register", summary="Đăng ký tài khoản (gửi OTP qua email)", status_code=201)
 async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     fields = {}
     if await db.scalar(select(User.id).where(User.email == body.email)):
@@ -108,7 +108,7 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     return {"email": user.email, "status": user.status.value}
 
 
-@router.post("/verify-email", response_model=TokenResponse)
+@router.post("/verify-email", summary="Xác minh email bằng OTP và đăng nhập", response_model=TokenResponse)
 async def verify_email(body: VerifyEmailRequest, db: AsyncSession = Depends(get_db)):
     """Xác minh xong thì đăng nhập luôn."""
     bad = api_error(400, "INVALID_OTP", "Mã không đúng hoặc đã hết hạn")
@@ -134,7 +134,7 @@ async def verify_email(body: VerifyEmailRequest, db: AsyncSession = Depends(get_
     return tokens
 
 
-@router.post("/resend-otp", status_code=204)
+@router.post("/resend-otp", summary="Gửi lại mã OTP xác minh email", status_code=204)
 async def resend_otp(body: EmailRequest, db: AsyncSession = Depends(get_db)):
     user = await db.scalar(select(User).where(User.email == body.email.strip().lower()))
     if user is None or user.status != UserStatus.UNVERIFIED:
@@ -149,7 +149,7 @@ async def resend_otp(body: EmailRequest, db: AsyncSession = Depends(get_db)):
     await db.commit()
 
 
-@router.post("/forgot-password", status_code=204)
+@router.post("/forgot-password", summary="Quên mật khẩu (gửi link đặt lại qua email)", status_code=204)
 async def forgot_password(body: EmailRequest, db: AsyncSession = Depends(get_db)):
     """Luôn trả 204 để không lộ email có tồn tại hay không (BR-AU3-01)."""
     user = await db.scalar(select(User).where(User.email == body.email.strip().lower()))
@@ -162,7 +162,7 @@ async def forgot_password(body: EmailRequest, db: AsyncSession = Depends(get_db)
     await db.commit()
 
 
-@router.post("/reset-password", status_code=204)
+@router.post("/reset-password", summary="Đặt lại mật khẩu bằng token", status_code=204)
 async def reset_password(body: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
     tok = await db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == _sha(body.token)))
     if tok is None or tok.used_at or tok.expires_at <= _now():

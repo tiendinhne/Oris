@@ -103,7 +103,7 @@ async def _visible(db: AsyncSession, me: CurrentUser, username: str) -> User:
 
 
 # ---------- /users/me (khai báo trước /{username}) ----------
-@router.patch("/me", response_model=UserCard)
+@router.patch("/me", summary="Cập nhật hồ sơ của tôi", response_model=UserCard)
 async def update_me(body: UpdateProfile, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     u = await db.get(User, me.id)
     data = body.model_dump(exclude_unset=True)
@@ -126,7 +126,7 @@ async def update_me(body: UpdateProfile, me: CurrentUser = Depends(get_current_u
     return u
 
 
-@router.post("/me/password", status_code=204)
+@router.post("/me/password", summary="Đổi mật khẩu", status_code=204)
 async def change_password(body: ChangePassword, me: CurrentUser = Depends(get_current_user),
                           db: AsyncSession = Depends(get_db)):
     u = await db.get(User, me.id)
@@ -136,7 +136,7 @@ async def change_password(body: ChangePassword, me: CurrentUser = Depends(get_cu
     await db.commit()
 
 
-@router.delete("/me", status_code=204)
+@router.delete("/me", summary="Tắt (vô hiệu hóa) tài khoản của tôi", status_code=204)
 async def deactivate_me(body: DeleteAccount, me: CurrentUser = Depends(get_current_user),
                         db: AsyncSession = Depends(get_db)):
     """Tắt tài khoản; đăng nhập lại trong 30 ngày thì khôi phục (BR-AU5-03)."""
@@ -150,7 +150,7 @@ async def deactivate_me(body: DeleteAccount, me: CurrentUser = Depends(get_curre
     publish_event("UserDeactivated", user_id=str(u.id))
 
 
-@router.get("/me/blocks", response_model=list[UserCard])
+@router.get("/me/blocks", summary="Danh sách người tôi đã chặn", response_model=list[UserCard])
 async def my_blocks(me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     rows = await db.scalars(select(User).join(Block, Block.blocked_id == User.id)
                             .where(Block.blocker_id == me.id).order_by(Block.created_at.desc()))
@@ -158,7 +158,7 @@ async def my_blocks(me: CurrentUser = Depends(get_current_user), db: AsyncSessio
 
 
 # ---------- cho Post / Feed / Search hỏi (chuyển tiếp token người dùng) ----------
-@router.post("/lookup", response_model=list[UserCard])
+@router.post("/lookup", summary="Tra cứu hàng loạt người dùng theo id / username", response_model=list[UserCard])
 async def lookup(body: LookupRequest, _: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Đổi id <-> username hàng loạt. Không trả tài khoản chưa xác minh hoặc đã tắt."""
     if not body.ids and not body.usernames:
@@ -169,7 +169,7 @@ async def lookup(body: LookupRequest, _: CurrentUser = Depends(get_current_user)
     return list(rows)
 
 
-@router.get("/me/relations")
+@router.get("/me/relations", summary="Lấy id người tôi chặn, chặn tôi, tôi theo dõi")
 async def my_relations(me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Id người mình chặn, người chặn mình, người mình theo dõi.
 
@@ -182,7 +182,7 @@ async def my_relations(me: CurrentUser = Depends(get_current_user), db: AsyncSes
 
 
 # ---------- người khác ----------
-@router.get("/{username}", response_model=Profile)
+@router.get("/{username}", summary="Xem trang cá nhân của một người dùng", response_model=Profile)
 async def get_profile(username: str, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     u = await _visible(db, me, username)
 
@@ -196,7 +196,7 @@ async def get_profile(username: str, me: CurrentUser = Depends(get_current_user)
                    follows_me=bool(await db.get(Follow, (u.id, me.id))))
 
 
-@router.post("/{username}/follow", status_code=204)
+@router.post("/{username}/follow", summary="Theo dõi người dùng", status_code=204)
 async def follow(username: str, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     u = await _visible(db, me, username)
     if u.id == me.id:
@@ -207,7 +207,7 @@ async def follow(username: str, me: CurrentUser = Depends(get_current_user), db:
         publish_event("UserFollowed", actor_id=str(me.id), actor_name=me.username, recipient_id=str(u.id))
 
 
-@router.delete("/{username}/follow", status_code=204)
+@router.delete("/{username}/follow", summary="Bỏ theo dõi người dùng", status_code=204)
 async def unfollow(username: str, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     u = await _by_username(db, username)
     res = await db.execute(delete(Follow).where(Follow.follower_id == me.id, Follow.following_id == u.id))
@@ -231,19 +231,19 @@ async def _follow_list(db: AsyncSession, me: CurrentUser, username: str, other_c
             "next_offset": offset + 20 if len(users) > 20 else None}
 
 
-@router.get("/{username}/followers")
+@router.get("/{username}/followers", summary="Danh sách người theo dõi (followers)")
 async def followers(username: str, offset: int = Query(0, ge=0), me: CurrentUser = Depends(get_current_user),
                     db: AsyncSession = Depends(get_db)):
     return await _follow_list(db, me, username, Follow.follower_id, Follow.following_id, offset)
 
 
-@router.get("/{username}/following")
+@router.get("/{username}/following", summary="Danh sách đang theo dõi (following)")
 async def following(username: str, offset: int = Query(0, ge=0), me: CurrentUser = Depends(get_current_user),
                     db: AsyncSession = Depends(get_db)):
     return await _follow_list(db, me, username, Follow.following_id, Follow.follower_id, offset)
 
 
-@router.post("/{username}/block", status_code=204)
+@router.post("/{username}/block", summary="Chặn người dùng", status_code=204)
 async def block(username: str, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     u = await _by_username(db, username)
     if u.id == me.id:
@@ -257,7 +257,7 @@ async def block(username: str, me: CurrentUser = Depends(get_current_user), db: 
         publish_event("UserBlocked", actor_id=str(me.id), recipient_id=str(u.id))
 
 
-@router.delete("/{username}/block", status_code=204)
+@router.delete("/{username}/block", summary="Bỏ chặn người dùng", status_code=204)
 async def unblock(username: str, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     u = await _by_username(db, username)
     res = await db.execute(delete(Block).where(Block.blocker_id == me.id, Block.blocked_id == u.id))

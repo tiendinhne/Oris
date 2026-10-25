@@ -31,7 +31,7 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-@router.get("/ping")
+@router.get("/ping", summary="[Admin] Kiểm tra quyền quản trị")
 async def ping(admin: CurrentUser = Depends(require_admin)):
     return {"service": settings.service_name, "admin": admin.username}
 
@@ -103,7 +103,7 @@ async def _remove_post(db: AsyncSession, admin: CurrentUser, post: Post, reason:
 
 # ---------- Bài viết ----------
 
-@router.get("/posts", response_model=PostPage)
+@router.get("/posts", summary="[Admin] Danh sách bài viết (lọc, tìm kiếm)", response_model=PostPage)
 async def list_posts(
     q: str | None = Query(None, description="Tìm trong nội dung; bắt đầu bằng @ để tìm theo username tác giả"),
     type: Literal["POST", "REPLY"] | None = None,
@@ -134,12 +134,12 @@ async def list_posts(
     return PostPage(items=await _post_items(db, admin, rows), next_cursor=next_cursor)
 
 
-@router.get("/posts/{post_id}", response_model=AdminPostItem)
+@router.get("/posts/{post_id}", summary="[Admin] Xem chi tiết bài viết", response_model=AdminPostItem)
 async def get_post(post_id: uuid.UUID, admin: CurrentUser = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     return (await _post_items(db, admin, [await _get_live_post(db, post_id)]))[0]
 
 
-@router.delete("/posts/{post_id}", response_model=ModerationResponse)
+@router.delete("/posts/{post_id}", summary="[Admin] Xóa bài viết vi phạm", response_model=ModerationResponse)
 async def delete_post(post_id: uuid.UUID, body: DeletePostRequest, admin: CurrentUser = Depends(require_admin),
                       db: AsyncSession = Depends(get_db)):
     post = await _get_live_post(db, post_id)
@@ -169,7 +169,7 @@ def _case_query():
             .join(Report, Report.case_id == ReportCase.id).group_by(ReportCase.id))
 
 
-@router.get("/reports", response_model=ReportCasePage)
+@router.get("/reports", summary="[Admin] Danh sách nhóm báo cáo", response_model=ReportCasePage)
 async def list_report_cases(status: CaseStatus = CaseStatus.PENDING, offset: int = Query(0, ge=0),
                             admin: CurrentUser = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     """BR-AD3-01: nhóm đang chờ xếp theo số báo cáo giảm dần, rồi báo cáo sớm nhất.
@@ -195,7 +195,7 @@ async def _get_case_row(db: AsyncSession, case_id: uuid.UUID):
     return row
 
 
-@router.get("/reports/{case_id}", response_model=ReportCaseDetail)
+@router.get("/reports/{case_id}", summary="[Admin] Xem chi tiết nhóm báo cáo", response_model=ReportCaseDetail)
 async def get_report_case(case_id: uuid.UUID, admin: CurrentUser = Depends(require_admin),
                           db: AsyncSession = Depends(get_db)):
     """BR-AD3-02: nội dung, tác giả, lý do kèm số lượng, lịch sử vi phạm của tác giả."""
@@ -221,7 +221,7 @@ async def _pending_case(db: AsyncSession, case_id: uuid.UUID) -> ReportCase:
     return case
 
 
-@router.post("/reports/{case_id}/approve", response_model=ModerationResponse)
+@router.post("/reports/{case_id}/approve", summary="[Admin] Duyệt báo cáo (xóa nội dung)", response_model=ModerationResponse)
 async def approve_report_case(case_id: uuid.UUID, body: ApproveRequest, admin: CurrentUser = Depends(require_admin),
                               db: AsyncSession = Depends(get_db)):
     """BR-AD3-03: duyệt = xóa nội dung theo BR-AD2, mọi báo cáo chuyển Đã duyệt."""
@@ -230,7 +230,7 @@ async def approve_report_case(case_id: uuid.UUID, body: ApproveRequest, admin: C
     return await _remove_post(db, admin, post, body.reason, "APPROVE_REPORT", "REPORT_CASE", case.id)
 
 
-@router.post("/reports/{case_id}/dismiss", response_model=ReportCaseItem)
+@router.post("/reports/{case_id}/dismiss", summary="[Admin] Bỏ qua báo cáo (giữ nội dung)", response_model=ReportCaseItem)
 async def dismiss_report_case(case_id: uuid.UUID, body: DismissRequest = DismissRequest(),
                               admin: CurrentUser = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     """BR-AD3-04: bỏ qua, nội dung giữ nguyên; báo cáo mới sau này tạo nhóm mới."""

@@ -135,13 +135,13 @@ async def _create(db: AsyncSession, me: CurrentUser, body: CreatePostRequest, pa
 
 # ---------- Bài viết ----------
 
-@router.post("/posts", response_model=PostOut, status_code=201)
+@router.post("/posts", summary="Đăng bài viết mới", response_model=PostOut, status_code=201)
 async def create_post(body: CreatePostRequest, me: CurrentUser = Depends(get_current_user),
                       db: AsyncSession = Depends(get_db)):
     return await _create(db, me, body, None)
 
 
-@router.get("/posts/by-user/{username}", response_model=PostListPage)
+@router.get("/posts/by-user/{username}", summary="Danh sách bài viết / trả lời của một người dùng", response_model=PostListPage)
 async def posts_by_user(username: str, replies: bool = False, cursor: str | None = None,
                         me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Trang cá nhân: bài gốc, hoặc `replies=true` để xem các trả lời. Bài Riêng tư chỉ chủ bài thấy."""
@@ -153,7 +153,7 @@ async def posts_by_user(username: str, replies: bool = False, cursor: str | None
     return await _list(db, me, stmt, cursor)
 
 
-@router.get("/hashtags/{name}/posts", response_model=PostListPage)
+@router.get("/hashtags/{name}/posts", summary="Danh sách bài viết theo hashtag", response_model=PostListPage)
 async def posts_by_hashtag(name: str, cursor: str | None = None, me: CurrentUser = Depends(get_current_user),
                            db: AsyncSession = Depends(get_db)):
     stmt = (select(Post).join(PostHashtag, PostHashtag.post_id == Post.id).join(Hashtag)
@@ -165,19 +165,19 @@ class BatchRequest(BaseModel):
     ids: list[uuid.UUID] = Field(max_length=50)
 
 
-@router.post("/posts/batch", response_model=list[PostOut])
+@router.post("/posts/batch", summary="Lấy nhiều bài viết theo danh sách id (cho Feed Service)", response_model=list[PostOut])
 async def batch(body: BatchRequest, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Cho Feed Service lấy nội dung nhiều bài một lúc; bài xóa / riêng tư / bị chặn thì không trả về."""
     posts = list(await db.scalars(_visible_to(select(Post).where(Post.id.in_(body.ids)), me, await _hidden(me))))
     return await _to_out(db, me, posts)
 
 
-@router.get("/posts/{post_id}", response_model=PostOut)
+@router.get("/posts/{post_id}", summary="Xem chi tiết bài viết", response_model=PostOut)
 async def get_post(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return (await _to_out(db, me, [await _get_visible(db, me, post_id)]))[0]
 
 
-@router.patch("/posts/{post_id}", response_model=PostOut)
+@router.patch("/posts/{post_id}", summary="Sửa bài viết (nội dung chỉ sửa trong 15 phút)", response_model=PostOut)
 async def update_post(post_id: uuid.UUID, body: UpdatePostRequest, me: CurrentUser = Depends(get_current_user),
                       db: AsyncSession = Depends(get_db)):
     post = await _get_visible(db, me, post_id)
@@ -206,7 +206,7 @@ async def update_post(post_id: uuid.UUID, body: UpdatePostRequest, me: CurrentUs
     return (await _to_out(db, me, [post]))[0]
 
 
-@router.delete("/posts/{post_id}", status_code=204)
+@router.delete("/posts/{post_id}", summary="Xóa bài viết của tôi", status_code=204)
 async def delete_post(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user),
                       db: AsyncSession = Depends(get_db)):
     post = await _get_visible(db, me, post_id)
@@ -225,7 +225,7 @@ async def delete_post(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_
 
 # ---------- Trả lời ----------
 
-@router.post("/posts/{post_id}/replies", response_model=PostOut, status_code=201)
+@router.post("/posts/{post_id}/replies", summary="Trả lời bài viết", response_model=PostOut, status_code=201)
 async def reply(post_id: uuid.UUID, body: CreatePostRequest, me: CurrentUser = Depends(get_current_user),
                 db: AsyncSession = Depends(get_db)):
     parent = await _get_visible(db, me, post_id)
@@ -234,7 +234,7 @@ async def reply(post_id: uuid.UUID, body: CreatePostRequest, me: CurrentUser = D
     return await _create(db, me, body, parent)
 
 
-@router.get("/posts/{post_id}/replies", response_model=PostListPage)
+@router.get("/posts/{post_id}/replies", summary="Danh sách trả lời của bài viết", response_model=PostListPage)
 async def list_replies(post_id: uuid.UUID, cursor: str | None = None, me: CurrentUser = Depends(get_current_user),
                        db: AsyncSession = Depends(get_db)):
     await _get_visible(db, me, post_id)
@@ -262,27 +262,27 @@ async def _toggle(db: AsyncSession, me: CurrentUser, post_id: uuid.UUID, model, 
     return (await _to_out(db, me, [post]))[0]
 
 
-@router.post("/posts/{post_id}/like", response_model=PostOut)
+@router.post("/posts/{post_id}/like", summary="Thích bài viết", response_model=PostOut)
 async def like(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await _toggle(db, me, post_id, Like, "like_count", True)
 
 
-@router.delete("/posts/{post_id}/like", response_model=PostOut)
+@router.delete("/posts/{post_id}/like", summary="Bỏ thích bài viết", response_model=PostOut)
 async def unlike(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await _toggle(db, me, post_id, Like, "like_count", False)
 
 
-@router.post("/posts/{post_id}/repost", response_model=PostOut)
+@router.post("/posts/{post_id}/repost", summary="Đăng lại (repost) bài viết", response_model=PostOut)
 async def repost(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await _toggle(db, me, post_id, Repost, "repost_count", True)
 
 
-@router.delete("/posts/{post_id}/repost", response_model=PostOut)
+@router.delete("/posts/{post_id}/repost", summary="Hủy đăng lại bài viết", response_model=PostOut)
 async def unrepost(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await _toggle(db, me, post_id, Repost, "repost_count", False)
 
 
-@router.get("/posts/{post_id}/likes", response_model=UserListPage)
+@router.get("/posts/{post_id}/likes", summary="Danh sách người đã thích bài viết", response_model=UserListPage)
 async def list_likers(post_id: uuid.UUID, cursor: str | None = None, me: CurrentUser = Depends(get_current_user),
                       db: AsyncSession = Depends(get_db)):
     """Danh sách người đã thích. Cursor ở đây là offset dạng chuỗi."""
@@ -299,7 +299,7 @@ async def list_likers(post_id: uuid.UUID, cursor: str | None = None, me: Current
 
 # ---------- Báo cáo ----------
 
-@router.post("/posts/{post_id}/report", status_code=201)
+@router.post("/posts/{post_id}/report", summary="Báo cáo bài viết vi phạm", status_code=201)
 async def report_post(post_id: uuid.UUID, body: ReportRequest, me: CurrentUser = Depends(get_current_user),
                       db: AsyncSession = Depends(get_db)):
     post = await _get_visible(db, me, post_id)
