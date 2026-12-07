@@ -1,15 +1,15 @@
 # Thiết kế cơ sở dữ liệu Oris
 
 Mỗi service sở hữu một database PostgreSQL riêng (cùng một máy chủ, khác tài khoản, bị chặn truy cập chéo).
-Tổng cộng **5 database, 31 bảng**. Sơ đồ ERD nằm trong `docs/erd/`.
+Tổng cộng **5 database, 35 bảng**. Sơ đồ ERD ở cuối tài liệu và trong `docs/erd/`.
 
 | Database | Service | Ngôn ngữ | Model nằm ở | Tạo bảng bằng |
 |---|---|---|---|---|
 | `auth_db` (9 bảng) | auth-service | Python | `auth-service/app/models.py` | Alembic (`migrations/`) |
-| `post_db` (9 bảng) | post-service | Python | `post-service/app/models.py` | Alembic |
-| `notification_db` (3 bảng) | notification-service | TypeScript | `notification-service/src/notification.entity.ts` | TypeORM `synchronize` |
-| `feed_db` (5 bảng) | feed-service | TypeScript | `feed-service/src/entities.ts` | TypeORM `synchronize` |
-| `search_db` (5 bảng) | search-service | Python | `search-service/app/models.py` | Alembic |
+| `post_db` (10 bảng) | post-service | Python | `post-service/app/models.py` | Alembic |
+| `notification_db` (4 bảng) | notification-service | TypeScript | `notification-service/src/notification.entity.ts` | TypeORM migration (`src/migrations/`) |
+| `feed_db` (6 bảng) | feed-service | TypeScript | `feed-service/src/entities.ts` | TypeORM `synchronize` |
+| `search_db` (6 bảng) | search-service | Python | `search-service/app/models.py` | Alembic |
 
 **Quy ước tham chiếu:** cột trỏ sang bảng của service khác (ví dụ `posts.author_id` → `auth_db.users`) chỉ là UUID,
 **không có khóa ngoại**, ghi chú `ref ...` trong model. Trên ERD được vẽ bằng nét đứt.
@@ -42,6 +42,7 @@ Các bảng `*_refs` và `*_index` là bản sao dữ liệu, sẽ được cậ
 | `reposts` | lượt đăng lại | PK (user_id, post_id) – đăng lại một lần |
 | `report_cases` | nhóm báo cáo theo bài | UNIQUE(post_id) khi status = PENDING |
 | `reports` | từng báo cáo | UNIQUE(reporter_id, post_id); CHECK "Khác" phải có mô tả |
+| `idempotency_keys` | kết quả lần đầu của API ghi có header `Idempotency-Key` (mã băm nội dung, status, body) để gửi lại thì trả kết quả cũ | PK (user_id, key) |
 
 ## notification_db
 
@@ -50,6 +51,7 @@ Các bảng `*_refs` và `*_index` là bản sao dữ liệu, sẽ được cậ
 | `notifications` | thông báo của người nhận: loại (`kind`), nội dung, bài liên quan, khóa gộp, số người tác động, trạng thái đọc |
 | `notification_actors` | từng người gây ra một thông báo gộp ("A và N người khác") – PK (notification_id, actor_id) |
 | `notification_settings` | bật/tắt và phạm vi từng loại – PK (user_id, type); không có dòng nghĩa là bật |
+| `processed_events` | `event_id` các sự kiện RabbitMQ đã xử lý, ghi cùng transaction với thay đổi (idempotent consumer) |
 
 ## feed_db
 
@@ -60,6 +62,7 @@ Các bảng `*_refs` và `*_index` là bản sao dữ liệu, sẽ được cậ
 | `hidden_posts` | bài người dùng đã ẩn |
 | `muted_users` | người đã bị "ẩn mọi bài" |
 | `follow_refs` | bản sao quan hệ theo dõi từ Auth |
+| `processed_events` | `event_id` các sự kiện đã xử lý (idempotent consumer) |
 
 ## search_db
 
@@ -70,10 +73,40 @@ Các bảng `*_refs` và `*_index` là bản sao dữ liệu, sẽ được cậ
 | `hashtag_usages` | hashtag được dùng khi nào – nguồn tính thịnh hành |
 | `trending_hashtags` | top 10 hashtag trong 24 giờ |
 | `block_refs` | bản sao quan hệ chặn từ Auth |
+| `processed_events` | `event_id` các sự kiện đã xử lý (idempotent consumer) |
 
 ## Thay đổi model thì làm gì
 
 - **Python (auth, post, search):** sửa `app/models.py` →
   `docker compose exec <service> alembic revision --autogenerate -m "mo ta"` → kiểm tra file sinh ra
   (kiểu enum mới phải tự thêm lệnh tạo kiểu; khóa ngoại nên đặt tên) → `alembic upgrade head`.
-- **NestJS (notification, feed):** sửa entity, khởi động lại service; TypeORM tự đồng bộ bảng (`synchronize: true`).
+- **NestJS notification:** sửa entity rồi thêm file migration trong `src/migrations/` (service tự chạy khi khởi động).
+- **NestJS feed:** sửa entity, khởi động lại service; TypeORM tự đồng bộ bảng (`synchronize: true`).
+
+## Sơ đồ ERD
+
+Nét liền: khóa ngoại trong cùng một database. Cột trỏ sang service khác (ví dụ `posts.author_id`) chỉ là UUID, không có khóa ngoại, nên chỉ thể hiện ở sơ đồ tổng quan.
+
+**Tổng quan 5 database và các tham chiếu chéo**
+
+![ERD tổng quan](erd/ERD_overview.png)
+
+**auth_db**
+
+![ERD auth_db](erd/ERD_auth.png)
+
+**post_db**
+
+![ERD post_db](erd/ERD_post.png)
+
+**notification_db**
+
+![ERD notification_db](erd/ERD_notification.png)
+
+**feed_db**
+
+![ERD feed_db](erd/ERD_feed.png)
+
+**search_db**
+
+![ERD search_db](erd/ERD_search.png)
