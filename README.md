@@ -105,7 +105,7 @@ hồ sơ (xem, sửa hồ sơ, theo dõi, danh sách người theo dõi / đang 
 trang hashtag, hashtag thịnh hành, thông báo (Tất cả / Chưa đọc, đánh dấu đã đọc), cài đặt thông báo, cài đặt tài khoản
 (danh sách chặn, đổi mật khẩu, xóa tài khoản), quên / đặt lại mật khẩu, chặn / bỏ chặn người dùng (từ hồ sơ hoặc menu bài viết),
 sửa bài viết (nội dung trong 15 phút, quyền xem và trả lời), xem người đã thích, ẩn bài / ẩn mọi bài của một người khỏi bảng tin (có hoàn tác),
-soạn bài đầy đủ (ảnh / video bằng liên kết, ai xem được, tắt trả lời), xóa và báo cáo bài viết, thông báo thời gian thực (SSE),
+soạn bài đầy đủ (chọn ảnh / video từ máy hoặc dán liên kết, ai xem được, tắt trả lời; file lưu trong volume Docker `uploads`), xóa và báo cáo bài viết, thông báo thời gian thực (SSE),
 cài đặt thông báo theo phạm vi (mọi người / chỉ người tôi theo dõi).
 Chưa làm vì backend chưa hỗ trợ: lọc / sắp xếp kết quả tìm bài theo thời gian, lọc thông báo theo loại, tab "Phổ biến nhất" ở trang hashtag.
 Phạm vi "Từ mọi người / Người bạn theo dõi" trong cài đặt thông báo được lưu nhưng Notification Service chưa áp dụng khi tạo thông báo.

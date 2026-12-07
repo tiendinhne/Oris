@@ -100,8 +100,10 @@ class MediaIn(BaseModel):
     @classmethod
     def _http_only(cls, v):
         # chỉ nhận liên kết http(s): chặn javascript:, data: ... lọt vào src của ảnh / video
-        if not re.match(r"^https?://\S+$", v.strip(), re.I):
-            raise ValueError("Liên kết ảnh / video phải bắt đầu bằng http:// hoặc https://")
+        v = v.strip()
+        # liên kết ngoài (http/https) hoặc file đã tải lên qua POST /media
+        if not (re.match(r"^https?://\S+$", v, re.I) or re.match(r"^/api/post/media/[0-9a-f]{32}\.\w+$", v)):
+            raise ValueError("Liên kết ảnh / video phải bắt đầu bằng http://, https:// hoặc là file đã tải lên")
         return v.strip()
 
 
