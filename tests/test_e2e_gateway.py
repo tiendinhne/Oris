@@ -1,4 +1,5 @@
 """E2E qua API Gateway (:8080): đăng ký -> OTP -> đăng bài -> đọc bài -> bảng tin, và các luật của Gateway."""
+import asyncio
 import os
 import uuid
 
@@ -54,11 +55,11 @@ async def test_gateway_blocks_internal_routes(gw):
 async def test_gateway_rate_limit(gw):
     codes = [r.status_code for r in [await gw.get("/api/auth/health") for _ in range(100)]]
     assert 429 in codes  # vượt 20 r/s + burst 40
+    await asyncio.sleep(3)  # chờ bộ giới hạn hồi lại, nếu không test sau (cùng IP) bị 429 lây
 
 
 async def test_event_flows_through_rabbitmq_to_search(gw):
     """Post phát PostCreated lên RabbitMQ; Search nhận bất đồng bộ và chỉ mục bài. Poll tối đa ~30 giây (runner CI chậm)."""
-    import asyncio
     n = uuid.uuid4().hex[:10]
     email = f"mq.{n}@example.com"
     await gw.post("/api/auth/auth/register", json={
