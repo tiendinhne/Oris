@@ -13,27 +13,60 @@ PW = "Demo1234"
 USERS = [("mai", "Nguyễn Thị Mai", "Thích cà phê và sách cũ ☕"), ("minh", "Trần Quang Minh", "Dev, mê chạy bộ buổi sáng"),
          ("lan", "Lê Ngọc Lan", "Ảnh phố và những chuyến đi"), ("hung", "Phạm Văn Hùng", "Bóng đá, bóng đá và bóng đá"),
          ("thu", "Võ Anh Thu", "Nấu ăn cuối tuần"), ("khoa", "Đặng Đăng Khoa", "Sinh viên CNTT, đang học microservices")]
-def img(name, n=1):  # ảnh ngẫu nhiên nhưng cố định theo tên (picsum.photos, cần Internet khi xem)
-    return [{"type": "IMAGE", "url": f"https://picsum.photos/seed/{name}{i}/600/800"} for i in range(n)]
+# Ảnh minh họa khớp nội dung bài (Wikimedia Commons, giấy phép mở; cần Internet khi xem)
+CAPHE = [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Vietnamese_Iced_Coffee_Ba_Chi_Canteen.jpg/500px-Vietnamese_Iced_Coffee_Ba_Chi_Canteen.jpg",
+]
+SACH = [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/Reading_Books_by_a_teenage_girl.jpg/500px-Reading_Books_by_a_teenage_girl.jpg",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Jean_Baptiste_Camille_Corot_-_Interrupted_Reading_-_1922.410_-_Art_Institute_of_Chicago.jpg/500px-Jean_Baptiste_Camille_Corot_-_Interrupted_Reading_-_1922.410_-_Art_Institute_of_Chicago.jpg",
+]
+BENTHANH = [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Ben_Thanh_Market%2C_Saigon_%2816099297403%29.jpg/500px-Ben_Thanh_Market%2C_Saigon_%2816099297403%29.jpg",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/BEN_THANH_MARKET_SAIGON_VIETNAM_JAN_2012_%286966716295%29.jpg/500px-BEN_THANH_MARKET_SAIGON_VIETNAM_JAN_2012_%286966716295%29.jpg",
+]
+FLAN = [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Homemade_Flan.jpg/500px-Homemade_Flan.jpg",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Flan-04926.jpg/500px-Flan-04926.jpg",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Cr%C3%A8me_Caramel_%28Caramel_Custard%29.jpg/500px-Cr%C3%A8me_Caramel_%28Caramel_Custard%29.jpg",
+]
+QUAN = [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/MagazinePerksbackPatioLightRainJuly08.jpg/500px-MagazinePerksbackPatioLightRainJuly08.jpg",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/118_Piotrkowska_St._-_Surindustrialle_1.jpg/500px-118_Piotrkowska_St._-_Surindustrialle_1.jpg",
+]
+MUA = [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Wells-next-the-Sea%2C_view_through_a_rainy_window_-_geograph.org.uk_-_1605323.jpg/500px-Wells-next-the-Sea%2C_view_through_a_rainy_window_-_geograph.org.uk_-_1605323.jpg",
+]
+PHO = [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Pho_Vietnamese_noodle_soup_in_Ho_Chi_Minh_City%2C_Vietnam.jpg/500px-Pho_Vietnamese_noodle_soup_in_Ho_Chi_Minh_City%2C_Vietnam.jpg",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Vietnamese_noodle_soup_with_3_Mushrooms_-_Pho%2C_Brighton_2026-08-14.jpg/500px-Vietnamese_noodle_soup_with_3_Mushrooms_-_Pho%2C_Brighton_2026-08-14.jpg",
+]
+VIDEOS = ["https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",  # hoa
+          "https://www.w3schools.com/html/mov_bbb.mp4"]  # phim hoạt hình Big Buck Bunny
 
 
-VIDEOS = ["https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-          "https://www.w3schools.com/html/mov_bbb.mp4"]
-vid = lambda i: [{"type": "VIDEO", "url": VIDEOS[i]}]  # noqa: E731
-# (nội dung, media)
+def img(urls):
+    return [{"type": "IMAGE", "url": x} for x in urls]
+
+
+def vid(i):
+    return [{"type": "VIDEO", "url": VIDEOS[i]}]
+
+
+# (nội dung, media) — ảnh/video phải khớp với nội dung
 POSTS = [
-    ("Buổi sáng uống cà phê muối ở Sài Gòn thật dễ chịu #caphe #saigon", img("caphe")),
-    ("Vừa đọc xong 'Nhà giả kim', mỗi lần đọc lại thấy một ý mới #docsach", img("sach", 2)),
-    ("Sáng nay chạy 5km quanh hồ, trời mát lắm #chaybo #suckhoe", vid(0)),
-    ("Cuối tuần này ai đi chợ Bến Thành ăn ốc không? #saigon #amthuc", img("benthanh", 2)),
+    ("Buổi sáng uống cà phê phin ở Sài Gòn thật dễ chịu #caphe #saigon", img(CAPHE)),
+    ("Vừa đọc xong 'Nhà giả kim', mỗi lần đọc lại thấy một ý mới #docsach", img(SACH)),
+    ("Hoa nở rộ trong vườn sáng nay, quay vội một đoạn cho vui #hoa #thiennhien", vid(0)),
+    ("Cuối tuần này ai đi dạo chợ Bến Thành không? #saigon #dulich", img(BENTHANH)),
     ("Học xong bài RabbitMQ, event-driven hay hơn mình nghĩ #microservices #hoclaptrinh", []),
-    ("Thử làm bánh flan lần đầu, hơi cháy nhưng vẫn ngon #nauan #amthuc", img("flan", 3)),
-    ("Trận tối qua hay quá, không ngủ nổi #bongda", vid(1)),
-    ("Chụp được góc phố nhỏ ở Đà Lạt lúc sương sớm #dalat #dulich", img("dalat", 4)),
+    ("Thử làm bánh flan lần đầu, hơi cháy nhưng vẫn ngon #nauan #amthuc", img(FLAN)),
+    ("Xem lại phim hoạt hình Big Buck Bunny, vẫn buồn cười như xưa #phim #hoathinh", vid(1)),
+    ("Góc quán cà phê nhỏ trong con hẻm, cây xanh và tường cũ rất có hồn #caphe #dulich", img(QUAN)),
     ("Docker Compose chạy một lệnh là lên cả hệ thống, thích thật #microservices #docker", []),
-    ("Mưa Sài Gòn chiều nay, ngồi quán cà phê nghe nhạc #caphe #saigon", img("mua")),
+    ("Mưa chiều nay, nhìn qua ô cửa sổ thấy trời xám xịt #mua #caphe", img(MUA)),
     ("Mẹo nhỏ: viết test concurrency sớm đỡ khổ về sau #hoclaptrinh #testing", []),
-    ("Kế hoạch cuối tuần: đọc sách và nấu một nồi phở #docsach #nauan", img("pho", 2)),
+    ("Kế hoạch cuối tuần: đọc sách và nấu một nồi phở #docsach #nauan", img(PHO)),
 ]
 REPLIES = ["Đồng ý luôn!", "Cho mình xin địa chỉ với", "Hay quá bạn ơi", "Mình cũng thế 😄", "Cảm ơn bạn đã chia sẻ"]
 random.seed(7)
