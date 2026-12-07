@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.notify import publish_event
 from app.database import get_db
 from app.errors import api_error
 from app.models import RefreshToken, User, UserBan, UserStatus
@@ -47,7 +48,7 @@ async def _issue_tokens(db: AsyncSession, user: User) -> TokenResponse:
     )
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", summary="Đăng nhập", response_model=TokenResponse)
 async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
     user = await db.scalar(select(User).where(User.email == body.email.strip().lower()))
 
@@ -78,13 +79,15 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
                             ends_at=ban.ends_at.isoformat() if ban.ends_at else None)
     if user.status == UserStatus.DEACTIVATED:
         user.status = UserStatus.ACTIVE  # BR-AU5-03: đăng nhập lại trong 30 ngày thì khôi phục
+        publish_event("UserIndexed", user_id=str(user.id), username=user.username, display_name=user.display_name,
+                      avatar_url=user.avatar_url, status="ACTIVE")
 
     tokens = await _issue_tokens(db, user)
     await db.commit()
     return tokens
 
 
-@router.post("/refresh", response_model=TokenResponse)
+@router.post("/refresh", summary="Làm mới access token bằng refresh token", response_model=TokenResponse)
 async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
     token = await db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(body.refresh_token)))
     if not token or token.revoked_at or token.expires_at <= _now():
@@ -98,7 +101,7 @@ async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
                          expires_in=settings.access_token_minutes * 60)
 
 
-@router.post("/logout", status_code=204)
+@router.post("/logout", summary="Đăng xuất thiết bị hiện tại", status_code=204)
 async def logout(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
     """Chỉ thu hồi phiên của thiết bị hiện tại (BR-AU2-04)."""
     token = await db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(body.refresh_token)))
@@ -107,7 +110,7 @@ async def logout(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
         await db.commit()
 
 
-@router.get("/me", response_model=MeResponse)
+@router.get("/me", summary="Lấy thông tin tài khoản đang đăng nhập", response_model=MeResponse)
 async def me(current: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     user = await db.get(User, current.id)
     if user is None:

@@ -1,0 +1,31 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci && npm test
+        working-directory: user-web
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose up -d --build postgres auth-service post-service notification-service feed-service search-service gateway
+      - name: Chờ service sẵn sàng
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf localhost:8080/api/auth/health && curl -sf localhost:8080/api/post/health \
+              && curl -sf localhost:8080/api/notification/health && curl -sf localhost:8080/api/feed/health \
+              && curl -sf localhost:8080/api/search/health && break
+            sleep 3
+          done
+      - run: pip install -r tests/requirements.txt
+      - run: pytest -v
+      - if: failure()
+        run: docker compose logs --tail=100

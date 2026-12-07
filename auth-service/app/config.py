@@ -10,6 +10,16 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 15   # BR-AU2-04
     refresh_token_days: int = 7
+    # Gửi mail thật qua SMTP (ví dụ Gmail + mật khẩu ứng dụng). Bỏ trống smtp_host thì chỉ ghi log.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    internal_api_key: str = ""
+    rabbitmq_url: str = "amqp://guest:guest@rabbitmq:5672/"
+    # TẠM THỜI: có giá trị thì mọi mã OTP đều là mã này (demo khỏi xem log). Bỏ trống = sinh mã 6 số ngẫu nhiên.
+    mock_otp: str = ""
 
 
 settings = Settings()

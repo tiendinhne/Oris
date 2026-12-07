@@ -4,10 +4,11 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import idempotency
 from app.clients import auth_client
 from app.config import settings
 from app.database import get_db
@@ -31,7 +32,7 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-@router.get("/ping")
+@router.get("/ping", summary="[Admin] Kiểm tra quyền quản trị")
 async def ping(admin: CurrentUser = Depends(require_admin)):
     return {"service": settings.service_name, "admin": admin.username}
 
@@ -67,8 +68,10 @@ async def _post_items(db: AsyncSession, admin: CurrentUser, posts: list[Post]) -
     return items
 
 
-async def _get_live_post(db: AsyncSession, post_id: uuid.UUID) -> Post:
-    post = await db.get(Post, post_id)
+async def _get_live_post(db: AsyncSession, post_id: uuid.UUID, lock: bool = False) -> Post:
+    # lock=True: khóa dòng bài (FOR UPDATE); hai admin xóa cùng lúc thì người sau thấy deleted_at và nhận 404.
+    # Thứ tự khóa luôn là bài -> nhóm báo cáo để tránh deadlock.
+    post = await db.get(Post, post_id, with_for_update=lock, populate_existing=lock)
     if post is None or post.deleted_at is not None:
         raise api_error(404, "POST_NOT_FOUND", "Không tìm thấy bài viết hoặc bài đã bị xóa")
     return post
@@ -83,7 +86,7 @@ async def _remove_post(db: AsyncSession, admin: CurrentUser, post: Post, reason:
     """BR-AD2-02/03: xóa bài với mọi người, không khôi phục; báo Auth ghi nhật ký + vi phạm."""
     post.deleted_at, post.removed_by, post.removal_reason = _now(), admin.id, reason
     case = await db.scalar(select(ReportCase).where(ReportCase.post_id == post.id,
-                                                    ReportCase.status == CaseStatus.PENDING))
+                                                    ReportCase.status == CaseStatus.PENDING).with_for_update())
     if case:  # báo cáo đang chờ của bài chuyển sang Đã duyệt
         case.status, case.resolved_by, case.resolved_at = CaseStatus.APPROVED, admin.id, _now()
     await db.flush()
@@ -103,7 +106,7 @@ async def _remove_post(db: AsyncSession, admin: CurrentUser, post: Post, reason:
 
 # ---------- Bài viết ----------
 
-@router.get("/posts", response_model=PostPage)
+@router.get("/posts", summary="[Admin] Danh sách bài viết (lọc, tìm kiếm)", response_model=PostPage)
 async def list_posts(
     q: str | None = Query(None, description="Tìm trong nội dung; bắt đầu bằng @ để tìm theo username tác giả"),
     type: Literal["POST", "REPLY"] | None = None,
@@ -134,16 +137,20 @@ async def list_posts(
     return PostPage(items=await _post_items(db, admin, rows), next_cursor=next_cursor)
 
 
-@router.get("/posts/{post_id}", response_model=AdminPostItem)
+@router.get("/posts/{post_id}", summary="[Admin] Xem chi tiết bài viết", response_model=AdminPostItem)
 async def get_post(post_id: uuid.UUID, admin: CurrentUser = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     return (await _post_items(db, admin, [await _get_live_post(db, post_id)]))[0]
 
 
-@router.delete("/posts/{post_id}", response_model=ModerationResponse)
-async def delete_post(post_id: uuid.UUID, body: DeletePostRequest, admin: CurrentUser = Depends(require_admin),
+@router.delete("/posts/{post_id}", summary="[Admin] Xóa bài viết vi phạm", response_model=ModerationResponse)
+async def delete_post(post_id: uuid.UUID, body: DeletePostRequest, request: Request,
+                      idempotency_key: idempotency.Key = None, admin: CurrentUser = Depends(require_admin),
                       db: AsyncSession = Depends(get_db)):
-    post = await _get_live_post(db, post_id)
-    return await _remove_post(db, admin, post, body.reason, "DELETE_POST", "POST", post.id)
+    """Gửi kèm `Idempotency-Key`: bấm lại / thử lại sau lỗi mạng nhận đúng kết quả lần đầu thay vì 404."""
+    async def go():
+        post = await _get_live_post(db, post_id, lock=True)
+        return await _remove_post(db, admin, post, body.reason, "DELETE_POST", "POST", post.id)
+    return await idempotency.run(idempotency_key, admin.id, request, 200, go)
 
 
 # ---------- Báo cáo vi phạm ----------
@@ -169,7 +176,7 @@ def _case_query():
             .join(Report, Report.case_id == ReportCase.id).group_by(ReportCase.id))
 
 
-@router.get("/reports", response_model=ReportCasePage)
+@router.get("/reports", summary="[Admin] Danh sách nhóm báo cáo", response_model=ReportCasePage)
 async def list_report_cases(status: CaseStatus = CaseStatus.PENDING, offset: int = Query(0, ge=0),
                             admin: CurrentUser = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     """BR-AD3-01: nhóm đang chờ xếp theo số báo cáo giảm dần, rồi báo cáo sớm nhất.
@@ -195,7 +202,7 @@ async def _get_case_row(db: AsyncSession, case_id: uuid.UUID):
     return row
 
 
-@router.get("/reports/{case_id}", response_model=ReportCaseDetail)
+@router.get("/reports/{case_id}", summary="[Admin] Xem chi tiết nhóm báo cáo", response_model=ReportCaseDetail)
 async def get_report_case(case_id: uuid.UUID, admin: CurrentUser = Depends(require_admin),
                           db: AsyncSession = Depends(get_db)):
     """BR-AD3-02: nội dung, tác giả, lý do kèm số lượng, lịch sử vi phạm của tác giả."""
@@ -213,7 +220,8 @@ async def get_report_case(case_id: uuid.UUID, admin: CurrentUser = Depends(requi
 
 
 async def _pending_case(db: AsyncSession, case_id: uuid.UUID) -> ReportCase:
-    case = await db.get(ReportCase, case_id)
+    # Khóa nhóm báo cáo: duyệt và bỏ qua cùng lúc thì chỉ một bên thắng, bên kia nhận 409.
+    case = await db.get(ReportCase, case_id, with_for_update=True, populate_existing=True)
     if case is None:
         raise api_error(404, "REPORT_CASE_NOT_FOUND", "Không tìm thấy nhóm báo cáo")
     if case.status != CaseStatus.PENDING:
@@ -221,16 +229,21 @@ async def _pending_case(db: AsyncSession, case_id: uuid.UUID) -> ReportCase:
     return case
 
 
-@router.post("/reports/{case_id}/approve", response_model=ModerationResponse)
-async def approve_report_case(case_id: uuid.UUID, body: ApproveRequest, admin: CurrentUser = Depends(require_admin),
+@router.post("/reports/{case_id}/approve", summary="[Admin] Duyệt báo cáo (xóa nội dung)", response_model=ModerationResponse)
+async def approve_report_case(case_id: uuid.UUID, body: ApproveRequest, request: Request,
+                              idempotency_key: idempotency.Key = None, admin: CurrentUser = Depends(require_admin),
                               db: AsyncSession = Depends(get_db)):
     """BR-AD3-03: duyệt = xóa nội dung theo BR-AD2, mọi báo cáo chuyển Đã duyệt."""
-    case = await _pending_case(db, case_id)
-    post = await _get_live_post(db, case.post_id)
-    return await _remove_post(db, admin, post, body.reason, "APPROVE_REPORT", "REPORT_CASE", case.id)
+    async def go():
+        post_id = (await _pending_case(db, case_id)).post_id  # chỉ để lấy post_id; khóa bài rồi kiểm tra lại nhóm
+        await db.rollback()
+        post = await _get_live_post(db, post_id, lock=True)
+        case = await _pending_case(db, case_id)
+        return await _remove_post(db, admin, post, body.reason, "APPROVE_REPORT", "REPORT_CASE", case.id)
+    return await idempotency.run(idempotency_key, admin.id, request, 200, go)
 
 
-@router.post("/reports/{case_id}/dismiss", response_model=ReportCaseItem)
+@router.post("/reports/{case_id}/dismiss", summary="[Admin] Bỏ qua báo cáo (giữ nội dung)", response_model=ReportCaseItem)
 async def dismiss_report_case(case_id: uuid.UUID, body: DismissRequest = DismissRequest(),
                               admin: CurrentUser = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     """BR-AD3-04: bỏ qua, nội dung giữ nguyên; báo cáo mới sau này tạo nhóm mới."""

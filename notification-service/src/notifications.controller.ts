@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common'
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiSecurity, ApiTags } from '@nestjs/swagger'
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm'
 import { DataSource, IsNull, Repository } from 'typeorm'
 import { CurrentUser, InternalGuard, JwtGuard } from './auth.guard'
@@ -15,6 +16,7 @@ export class NotificationsController {
   ) {}
 
   @Get('health')
+  @ApiTags('system') @ApiOperation({ summary: 'Kiểm tra trạng thái service' })
   async health() {
     await this.db.query('SELECT 1')
     return { service: 'notification-service', database: 'ok' }
@@ -23,6 +25,7 @@ export class NotificationsController {
   /** Các service khác (Auth, Post) gọi vào để tạo thông báo cho một người dùng. */
   @Post('internal/notifications')
   @UseGuards(InternalGuard)
+  @ApiTags('internal') @ApiSecurity('internal') @ApiOperation({ summary: '[Nội bộ] Tạo thông báo hệ thống cho một người dùng' })
   async create(@Body() dto: CreateNotificationDto) {
     return this.repo.save(this.repo.create({ userId: dto.user_id, message: dto.message, kind: dto.kind ?? 'SYSTEM' }))
   }
@@ -30,6 +33,10 @@ export class NotificationsController {
   /** Thông báo của người đang đăng nhập, mới nhất trước. Phân trang theo cursor (created_at, id). */
   @Get('notifications')
   @UseGuards(JwtGuard)
+  @ApiTags('notifications') @ApiBearerAuth() @ApiOperation({ summary: 'Danh sách thông báo của tôi' })
+  @ApiQuery({ name: 'unread', required: false, enum: ['true', 'false'], description: 'true: chỉ lấy thông báo chưa đọc' })
+  @ApiQuery({ name: 'limit', required: false, description: 'Số thông báo mỗi trang (1-100, mặc định 20)' })
+  @ApiQuery({ name: 'cursor', required: false, description: 'Lấy từ next_cursor của trang trước' })
   async list(
     @Req() req: { user: CurrentUser },
     @Query('unread') unread?: string,
@@ -52,6 +59,7 @@ export class NotificationsController {
 
   @Get('notifications/unread-count')
   @UseGuards(JwtGuard)
+  @ApiTags('notifications') @ApiBearerAuth() @ApiOperation({ summary: 'Đếm số thông báo chưa đọc' })
   async unreadCount(@Req() req: { user: CurrentUser }) {
     return { count: await this.repo.count({ where: { userId: req.user.id, readAt: IsNull() } }) }
   }
@@ -59,6 +67,7 @@ export class NotificationsController {
   @Post('notifications/read-all')
   @HttpCode(200)
   @UseGuards(JwtGuard)
+  @ApiTags('notifications') @ApiBearerAuth() @ApiOperation({ summary: 'Đánh dấu tất cả thông báo đã đọc' })
   async readAll(@Req() req: { user: CurrentUser }) {
     const res = await this.repo.update({ userId: req.user.id, readAt: IsNull() }, { readAt: new Date() })
     return { updated: res.affected ?? 0 }
@@ -67,6 +76,7 @@ export class NotificationsController {
   @Post('notifications/:id/read')
   @HttpCode(200)
   @UseGuards(JwtGuard)
+  @ApiTags('notifications') @ApiBearerAuth() @ApiOperation({ summary: 'Đánh dấu một thông báo đã đọc' })
   async read(@Req() req: { user: CurrentUser }, @Param('id', new ParseUUIDPipe({ exceptionFactory: () => validationError([{ field: 'id', message: 'id phải là UUID hợp lệ' }]) })) id: string) {
     // Lọc theo userId: người này không đánh dấu được thông báo của người khác
     const n = await this.repo.findOneBy({ id, userId: req.user.id })

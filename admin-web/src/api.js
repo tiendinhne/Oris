@@ -25,12 +25,27 @@ export class ApiError extends Error {
   }
 }
 
+// Idempotency-Key cho thao tác ghi (đăng bài, trả lời, báo cáo, xóa bài...): thử lại cùng nội dung (mất mạng, bấm lại)
+// thì gửi lại đúng key cũ để server trả kết quả lần đầu thay vì tạo trùng; nội dung đổi thì tạo key mới.
+export function idempotencyKeys() {
+  let last = null
+  return {
+    keyFor(body) {
+      const s = JSON.stringify(body)
+      if (last?.s !== s) last = { s, key: crypto.randomUUID() }
+      return last.key
+    },
+    reset() { last = null }, // gọi sau khi thành công: lần gửi sau là thao tác mới
+  }
+}
+
 let onSessionEnd = () => {}
 export const setSessionEndHandler = (fn) => { onSessionEnd = fn }
 
-async function raw(path, { method = 'GET', body, token } = {}) {
+async function raw(path, { method = 'GET', body, token, idempotencyKey } = {}) {
   const headers = { 'Content-Type': 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   let res
   try {
     res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined })
@@ -89,9 +104,9 @@ export const adminApi = {
   unban: (id, body) => api(`/api/auth/admin/users/${id}/unban`, { method: 'POST', body }),
   auditLogs: (p) => api(`/api/auth/admin/audit-logs${qs(p)}`),
   posts: (p) => api(`/api/post/admin/posts${qs(p)}`),
-  deletePost: (id, reason) => api(`/api/post/admin/posts/${id}`, { method: 'DELETE', body: { reason } }),
+  deletePost: (id, reason, idempotencyKey) => api(`/api/post/admin/posts/${id}`, { method: 'DELETE', body: { reason }, idempotencyKey }),
   reports: (p) => api(`/api/post/admin/reports${qs(p)}`),
   report: (id) => api(`/api/post/admin/reports/${id}`),
-  approve: (id, reason) => api(`/api/post/admin/reports/${id}/approve`, { method: 'POST', body: { reason } }),
+  approve: (id, reason, idempotencyKey) => api(`/api/post/admin/reports/${id}/approve`, { method: 'POST', body: { reason }, idempotencyKey }),
   dismiss: (id) => api(`/api/post/admin/reports/${id}/dismiss`, { method: 'POST', body: {} }),
 }

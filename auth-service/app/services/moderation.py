@@ -14,6 +14,7 @@ from app.notify import publish_event, system_notification
 AUTO_BAN_THRESHOLD = 3            # BR-AD2-04
 AUTO_BAN_WINDOW = timedelta(days=90)
 AUTO_BAN_DAYS = 7
+AUTO_BAN_REASON_PREFIX = "Tự động:"
 
 
 def now() -> datetime:
@@ -78,6 +79,6 @@ async def record_violation(db: AsyncSession, user: User, post_id: uuid.UUID | No
     count = await count_violations_90d(db, user.id)
     if count >= AUTO_BAN_THRESHOLD and user.status != UserStatus.BANNED and user.role != UserRole.ADMIN:
         await ban_user(db, user, admin_id, BanType.TEMPORARY, AUTO_BAN_DAYS,
-                       f"Tự động: {count} lần vi phạm trong 90 ngày")
+                       f"{AUTO_BAN_REASON_PREFIX} {count} lần vi phạm trong 90 ngày")
         return count, True
     return count, False
