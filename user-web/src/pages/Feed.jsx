@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import Avatar from '../components/Avatar'
+import { useCallback, useEffect, useState } from 'react'
+import Composer from '../components/Composer'
 import Post from '../components/Post'
 import Shell from '../components/Shell'
-import { feedApi, idempotencyKeys, postApi } from '../api'
+import { feedApi } from '../api'
 import { useAuth } from '../auth'
 
 export default function Feed() {
@@ -12,9 +12,6 @@ export default function Feed() {
   const [next, setNext] = useState(null) // { cursor } hoặc { offset }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [text, setText] = useState('')
-  const [posting, setPosting] = useState(false)
-  const keys = useRef(idempotencyKeys()).current // lỗi mạng rồi bấm Đăng lại thì không thành hai bài
 
   const load = useCallback(async (more) => {
     setLoading(true)
@@ -32,21 +29,9 @@ export default function Feed() {
 
   useEffect(() => { setItems([]); load() }, [load])
 
-  async function publish(e) {
-    e.preventDefault()
-    setPosting(true)
-    try {
-      const body = { content: text }
-      const created = await postApi.create(body, keys.keyFor(body))
-      keys.reset()
-      setText('')
-      // Bảng tin dựng bất đồng bộ nên chèn thẳng bài mới lên đầu cho thấy ngay
-      if (tab === 'following') setItems((old) => [{ post: created, reposted_by: null }, ...old])
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setPosting(false)
-    }
+  // Bảng tin dựng bất đồng bộ nên chèn thẳng bài mới lên đầu cho thấy ngay
+  function created(post) {
+    if (tab === 'following') setItems((old) => [{ post, reposted_by: null }, ...old])
   }
 
   return (
@@ -58,18 +43,7 @@ export default function Feed() {
             onClick={(e) => { e.preventDefault(); setTab(key) }}>{label}</a>
         ))}
       </nav>
-      <form className="card reply-form" onSubmit={publish}>
-        <Avatar name={me.display_name} size={36} />
-        <div className="col grow">
-          <label htmlFor="compose" className="sr-only">Nội dung bài viết</label>
-          <textarea id="compose" rows={2} maxLength={500} placeholder={`Có gì mới, ${me.display_name}?`}
-            value={text} onChange={(e) => setText(e.target.value)} />
-          <div className="reply-form-foot">
-            <span className="muted small">{text.length}/500</span>
-            <button type="submit" className="btn btn-primary" disabled={!text.trim() || posting}>Đăng</button>
-          </div>
-        </div>
-      </form>
+      <Composer me={me} onCreated={created} />
       {error && <p role="alert" className="alert-error">{error}</p>}
       {items.map((it) => <Post key={it.post.id} post={it.post} feedActions />)}
       {!loading && !error && items.length === 0 && (

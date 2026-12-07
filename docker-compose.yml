@@ -88,6 +88,7 @@ services:
       DATABASE_URL: postgres://notification_user:${NOTIFICATION_DB_PASSWORD}@postgres:5432/notification_db
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      AUTH_URL: http://auth-service:8000   # hỏi Auth "A có theo dõi B không" cho phạm vi thông báo
       RABBITMQ_URL: amqp://oris:${RABBITMQ_PASSWORD:-oris_mq_pass}@rabbitmq:5672/
       TSC_WATCHFILE: DynamicPriorityPolling   # Docker trên Windows không báo sự kiện đổi file
     depends_on:

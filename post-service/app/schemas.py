@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import datetime
 from typing import Literal
@@ -94,6 +95,14 @@ from app.models import MediaType, ReplyPermission, Visibility  # noqa: E402
 class MediaIn(BaseModel):
     type: MediaType
     url: str = Field(max_length=500)
+
+    @field_validator("url")
+    @classmethod
+    def _http_only(cls, v):
+        # chỉ nhận liên kết http(s): chặn javascript:, data: ... lọt vào src của ảnh / video
+        if not re.match(r"^https?://\S+$", v.strip(), re.I):
+            raise ValueError("Liên kết ảnh / video phải bắt đầu bằng http:// hoặc https://")
+        return v.strip()
 
 
 class CreatePostRequest(BaseModel):

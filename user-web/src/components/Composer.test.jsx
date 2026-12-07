@@ -1,0 +1,92 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import Composer from './Composer'
+import { postApi } from '../api'
+
+vi.mock('../api', async (importOriginal) => ({ ...(await importOriginal()), postApi: { create: vi.fn() } }))
+
+const me = { id: 'u1', username: 'mai', display_name: 'Mai' }
+const created = { id: 'p9', content: 'x' }
+const setup = (onCreated = vi.fn()) => { render(<Composer me={me} onCreated={onCreated} />); return onCreated }
+const addLink = async (link) => {
+  if (!screen.queryByLabelText('Liên kết ảnh hoặc video')) await userEvent.click(screen.getByRole('button', { name: /Ảnh \/ video/ }))
+  await userEvent.clear(screen.getByLabelText('Liên kết ảnh hoặc video'))
+  await userEvent.type(screen.getByLabelText('Liên kết ảnh hoặc video'), link)
+  await userEvent.click(screen.getByRole('button', { name: 'Thêm' }))
+}
+
+beforeEach(() => { vi.resetAllMocks(); postApi.create.mockResolvedValue(created) })
+
+describe('Composer', () => {
+  it('nút Đăng bị khóa khi chưa có chữ lẫn media', async () => {
+    setup()
+    expect(screen.getByRole('button', { name: 'Đăng' })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Nội dung bài viết'), 'Xin chào')
+    expect(screen.getByRole('button', { name: 'Đăng' })).toBeEnabled()
+  })
+
+  it('chỉ chữ: gửi mặc định công khai, ai cũng trả lời được, rồi xóa ô nhập', async () => {
+    const onCreated = setup()
+    await userEvent.type(screen.getByLabelText('Nội dung bài viết'), 'Xin chào')
+    await userEvent.click(screen.getByRole('button', { name: 'Đăng' }))
+    expect(postApi.create).toHaveBeenCalledWith(
+      { content: 'Xin chào', media: [], visibility: 'PUBLIC', reply_permission: 'EVERYONE' }, expect.any(String))
+    expect(onCreated).toHaveBeenCalledWith(created)
+    expect(screen.getByLabelText('Nội dung bài viết')).toHaveValue('')
+  })
+
+  it('thêm ảnh và video bằng liên kết, tự nhận loại theo đuôi tệp', async () => {
+    setup()
+    await addLink('https://example.com/a.jpg')
+    await addLink('https://example.com/clip.mp4')
+    expect(screen.getByRole('img', { name: 'Ảnh 1' })).toHaveAttribute('src', 'https://example.com/a.jpg')
+    expect(screen.getByText('Video')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Đăng' })) // chỉ có media, không chữ
+    const body = postApi.create.mock.calls[0][0]
+    expect(body.content).toBeNull()
+    expect(body.media).toEqual([{ type: 'IMAGE', url: 'https://example.com/a.jpg' }, { type: 'VIDEO', url: 'https://example.com/clip.mp4' }])
+  })
+
+  it('từ chối liên kết không phải http(s), trùng, quá 4 mục và video thứ hai', async () => {
+    setup()
+    await addLink('javascript:alert(1)')
+    expect(screen.getByRole('alert')).toHaveTextContent('http://')
+    await addLink('https://example.com/a.jpg')
+    await addLink('https://example.com/a.jpg')
+    expect(screen.getByRole('alert')).toHaveTextContent('đã được thêm')
+    await addLink('https://example.com/v1.mp4')
+    await addLink('https://example.com/v2.mp4')
+    expect(screen.getByRole('alert')).toHaveTextContent('một video')
+    await addLink('https://example.com/b.jpg')
+    await addLink('https://example.com/c.jpg')
+    expect(screen.getAllByRole('listitem')).toHaveLength(4)
+    expect(screen.getByRole('button', { name: /Ảnh \/ video/ })).toBeDisabled()
+  })
+
+  it('xóa một ảnh khỏi danh sách', async () => {
+    setup()
+    await addLink('https://example.com/a.jpg')
+    await userEvent.click(screen.getByRole('button', { name: 'Xóa ảnh 1' }))
+    expect(screen.queryByRole('img', { name: 'Ảnh 1' })).not.toBeInTheDocument()
+  })
+
+  it('chọn chế độ xem và tắt trả lời thì gửi lên server', async () => {
+    setup()
+    await userEvent.type(screen.getByLabelText('Nội dung bài viết'), 'Riêng tư')
+    await userEvent.selectOptions(screen.getByLabelText('Ai xem được'), 'PRIVATE')
+    await userEvent.selectOptions(screen.getByLabelText('Ai trả lời được'), 'OFF')
+    await userEvent.click(screen.getByRole('button', { name: 'Đăng' }))
+    expect(postApi.create.mock.calls[0][0]).toMatchObject({ visibility: 'PRIVATE', reply_permission: 'OFF' })
+  })
+
+  it('lỗi từ server thì hiện thông báo và giữ nguyên nội dung', async () => {
+    postApi.create.mockRejectedValue(new Error('Máy chủ lỗi'))
+    const onCreated = setup()
+    await userEvent.type(screen.getByLabelText('Nội dung bài viết'), 'Giữ lại')
+    await userEvent.click(screen.getByRole('button', { name: 'Đăng' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Máy chủ lỗi')
+    expect(screen.getByLabelText('Nội dung bài viết')).toHaveValue('Giữ lại')
+    expect(onCreated).not.toHaveBeenCalled()
+  })
+})

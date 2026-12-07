@@ -130,6 +130,7 @@ Tất cả đều yêu cầu **Đăng nhập**. Các route `/users/me...` đư�
 | DELETE | `/users/me` | Đăng nhập | body: `password` | Tắt tài khoản, thu hồi mọi phiên (204). Đăng nhập lại trong 30 ngày thì khôi phục. | BR-AU5-03 |
 | GET | `/users/me/blocks` | Đăng nhập | không | Danh sách người mình đã chặn (mảng thẻ người dùng). | |
 | GET | `/users/me/relations` | Đăng nhập | không | Id người mình chặn, người chặn mình, người mình theo dõi: `{blocked, blocked_by, following}`. | BR-GEN-05 |
+| GET | `/internal/follows/check` | Nội bộ (X-Internal-Key) | query: `follower_id`, `following_id` (UUID) | `{follows: bool}`: A có đang theo dõi B không. Notification dùng cho phạm vi thông báo; Gateway chặn `/internal/` từ bên ngoài. | |
 | POST | `/users/lookup` | Đăng nhập | body: `ids` (<= 200 UUID), `usernames` (<= 200) | Đổi id <-> username hàng loạt, trả mảng thẻ người dùng. Bỏ qua tài khoản chưa xác minh hoặc đã tắt. post-service gọi bằng token của người dùng. | |
 | GET | `/users/{username}` | Đăng nhập | path: `username` | Hồ sơ công khai kèm `followers_count`, `following_count`, `is_me`, `is_following`, `follows_me`. Không thấy hoặc bị chặn hai chiều: 404 `USER_NOT_FOUND`. | BR-GEN-05 |
 | POST | `/users/{username}/follow` | Đăng nhập | path: `username` | Theo dõi (204, gọi lặp không lỗi). Tự theo dõi: 400 `CANNOT_FOLLOW_SELF`. | |
@@ -168,7 +169,7 @@ Tất cả yêu cầu **Đăng nhập**. Bài đã xóa, bài Riêng tư của n
 
 | Method | Path | Quyền | Tham số | Mô tả | Rule |
 |---|---|---|---|---|---|
-| POST | `/posts` | Đăng nhập | body: `content` (<= 500), `media[]` (<= 4, `{type: IMAGE\|VIDEO, url}`), `visibility` (PUBLIC\|PRIVATE), `reply_permission` (EVERYONE\|OFF) | Đăng bài (201). Cần có nội dung hoặc media: nếu không 422 `EMPTY_POST`. Tự lấy hashtag và mention từ nội dung. | BR-PO1-01, BR-PO1-03 |
+| POST | `/posts` | Đăng nhập | body: `content` (<= 500), `media[]` (<= 4, `{type: IMAGE\|VIDEO, url}`), `visibility` (PUBLIC\|PRIVATE), `reply_permission` (EVERYONE\|OFF) | Đăng bài (201). Cần có nội dung hoặc media: nếu không 422 `EMPTY_POST`. Tự lấy hashtag và mention từ nội dung. `media[].url` chỉ nhận liên kết `http://` hoặc `https://` (ví dụ `javascript:` bị 422); hệ thống chưa lưu file, chỉ lưu liên kết. | BR-PO1-01, BR-PO1-03 |
 | GET | `/posts/by-user/{username}` | Đăng nhập | path: `username`; query: `replies` (true/false, mặc định false), `cursor` | Bài (hoặc trả lời nếu `replies=true`) của một người cho trang cá nhân. Bài Riêng tư chỉ chủ bài thấy. | |
 | GET | `/hashtags/{name}/posts` | Đăng nhập | path: `name` (có hoặc không `#`); query: `cursor` | Bài theo hashtag, mới nhất trước. | |
 | POST | `/posts/batch` | Đăng nhập | body: `ids` (<= 50 UUID) | Lấy nội dung nhiều bài một lúc cho Feed/Search; bài xóa, riêng tư, bị chặn thì không có trong kết quả. | |
@@ -205,14 +206,14 @@ Tất cả yêu cầu **Đăng nhập**. Bài đã xóa, bài Riêng tư của n
 |---|---|---|---|---|---|
 | GET | `/health` | Công khai | không | Kiểm tra service chạy và kết nối được `notification_db`. | |
 | POST | `/internal/notifications` | Nội bộ (X-Internal-Key) | body: `user_id` (UUID), `message` (1-1000), `kind?` (SYSTEM\|EMAIL) | Tạo thông báo hệ thống cho một người dùng. | |
-| POST | `/internal/events` | Nội bộ (X-Internal-Key) | body: `type` (LIKE\|REPLY\|REPOST\|FOLLOW\|MENTION), `recipient_id`, `actor_id`, `actor_name`, `post_id?`, `remove?` | Nhận sự kiện từ auth/post để tạo, gộp hoặc gỡ thông báo. Trả 200 `{status}` (`created`, `grouped`, `removed`, `ignored`, `disabled`). Tự tương tác với chính mình thì bỏ qua. | BR-NO1-02 (gộp LIKE, REPOST, FOLLOW), BR-NO1-05 (hoàn tác) |
+| POST | `/internal/events` | Nội bộ (X-Internal-Key) | body: `type` (LIKE\|REPLY\|REPOST\|FOLLOW\|MENTION), `recipient_id`, `actor_id`, `actor_name`, `post_id?`, `remove?` | Nhận sự kiện từ auth/post để tạo, gộp hoặc gỡ thông báo. Trả 200 `{status}` (`created`, `grouped`, `removed`, `ignored`, `disabled`, `filtered`: người gửi không thuộc phạm vi người nhận chọn). Tự tương tác với chính mình thì bỏ qua. | BR-NO1-02 (gộp LIKE, REPOST, FOLLOW), BR-NO1-05 (hoàn tác) |
 | GET | `/notifications` | Đăng nhập | query: `unread` (`true`), `limit` (1-100, mặc định 20), `cursor` | Thông báo của mình, mới nhất trước, `{items, next_cursor}`. | |
 | GET | `/notifications/stream` | Đăng nhập | không | Luồng **Server-Sent Events** (`text/event-stream`): giữ kết nối mở, có thông báo mới thì server đẩy `event: notification` với `data: {kind, message, post_id, unread}`; ping `: ping` mỗi 25 giây. Trình duyệt gửi token bằng header (dùng `fetch`, không dùng `EventSource`). | |
 | GET | `/notifications/unread-count` | Đăng nhập | không | Số thông báo chưa đọc: `{count}`. | |
 | POST | `/notifications/read-all` | Đăng nhập | không | Đánh dấu đã đọc tất cả, trả 200 `{updated}`. | |
 | POST | `/notifications/{id}/read` | Đăng nhập | path: `id` (UUID) | Đánh dấu một thông báo đã đọc, trả 200 thông báo đó. Không phải của mình: 404 `NOTIFICATION_NOT_FOUND`. | |
 | GET | `/notifications/settings` | Đăng nhập | không | Cài đặt từng loại thông báo (LIKE, REPLY, REPOST, FOLLOW, MENTION): `[{type, enabled, scope}]`; chưa có dòng nghĩa là bật. | |
-| PUT | `/notifications/settings/{type}` | Đăng nhập | path: `type` (LIKE\|REPLY\|REPOST\|FOLLOW\|MENTION); body: `enabled?` (bool), `scope?` (EVERYONE\|FOLLOWING) | Bật/tắt hoặc đổi phạm vi một loại. Loại khác (ví dụ SYSTEM, luôn bật): 404 `UNKNOWN_NOTIFICATION_TYPE`. Hiện mới xét `enabled`; `scope` được lưu nhưng chưa dùng để lọc. | |
+| PUT | `/notifications/settings/{type}` | Đăng nhập | path: `type` (LIKE\|REPLY\|REPOST\|FOLLOW\|MENTION); body: `enabled?` (bool), `scope?` (EVERYONE\|FOLLOWING) | Bật/tắt hoặc đổi phạm vi một loại. Loại khác (ví dụ SYSTEM, luôn bật): 404 `UNKNOWN_NOTIFICATION_TYPE`. `scope = FOLLOWING` nghĩa là chỉ nhận thông báo (LIKE, REPLY, REPOST, MENTION) từ người mình đang theo dõi: Notification hỏi Auth qua `GET /internal/follows/check` trước khi tạo thông báo; Auth không trả lời thì vẫn gửi (thà dư còn hơn mất). | |
 
 ---
 
