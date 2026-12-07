@@ -20,7 +20,7 @@ jobs:
       - name: Chờ service sẵn sàng
         run: |
           for i in $(seq 1 60); do
-            curl -sf localhost:8080/api/auth/health && curl -sf localhost:8080/api/post/health && break
+            curl -sf localhost:8080/api/auth/health && curl -sf localhost:8080/api/post/health \n              && curl -sf localhost:8080/api/feed/health && curl -sf localhost:8080/api/search/health && break
             sleep 3
           done
       - run: pip install -r tests/requirements.txt

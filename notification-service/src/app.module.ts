@@ -12,7 +12,7 @@ import { NotificationsController } from './notifications.controller'
     TypeOrmModule.forRoot({ ...dataSourceOptions, migrationsRun: true }),
     TypeOrmModule.forFeature([Notification, NotificationActor, NotificationSetting]),
   ],
-  providers: [EventConsumer],
+  providers: [EventConsumer, EventsController], // controller cũng khai báo ở đây để consumer gọi được hàm xử lý,
   controllers: [NotificationsController, EventsController],
 })
 export class AppModule {}

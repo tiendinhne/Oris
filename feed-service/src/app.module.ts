@@ -14,7 +14,7 @@ import { FeedController } from './feed.controller'
       synchronize: true,
     }),
   ],
-  providers: [EventConsumer],
+  providers: [EventConsumer, FeedController], // controller cũng khai báo ở đây để consumer gọi được hàm xử lý,
   controllers: [FeedController],
 })
 export class AppModule {}
