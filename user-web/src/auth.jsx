@@ -42,5 +42,6 @@ export function AuthProvider({ children }) {
     if (t?.refresh_token) authApi.logout(t.refresh_token).catch(() => {})
   }
 
-  return <Ctx.Provider value={{ me, unread, refreshUnread, signIn, signOut, reloadMe }}>{children}</Ctx.Provider>
+  // setUnread: trang Thông báo trừ số ngay khi đánh dấu đã đọc, không chờ lượt làm mới 30 giây
+  return <Ctx.Provider value={{ me, unread, setUnread, refreshUnread, signIn, signOut, reloadMe }}>{children}</Ctx.Provider>
 }

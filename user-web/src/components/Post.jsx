@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { postApi } from '../api'
 import { useAuth } from '../auth'
@@ -7,6 +7,19 @@ import Avatar from './Avatar'
 import { Heart, Icon } from './Icons'
 import ReportDialog from './ReportDialog'
 
+// Cùng quy tắc với HASHTAG_RE của post-service (#\w{1,50}); chỉ link những tag server đã ghi nhận
+const TAG = /(#[\p{L}\p{M}\p{N}_]{1,50})/u
+
+function Content({ text, hashtags }) {
+  const known = new Set(hashtags)
+  return text.split(TAG).map((part, i) => {
+    const name = part.slice(1).toLowerCase()
+    return i % 2 === 1 && known.has(name)
+      ? <Link key={i} to={`/hashtag/${encodeURIComponent(name)}`} className="post-tag">{part}</Link>
+      : part
+  })
+}
+
 // post: PostOut từ Post Service; repostedBy: tên người đăng lại (nếu có)
 export default function Post({ post: initial, repostedBy, linkReplies = true }) {
   const [p, setP] = useState(initial)
@@ -14,9 +27,23 @@ export default function Post({ post: initial, repostedBy, linkReplies = true }) 
   const [menu, setMenu] = useState(false)
   const [reporting, setReporting] = useState(false)
   const [removed, setRemoved] = useState(false)
+  const menuRef = useRef(null)
   const myId = useAuth()?.me?.id // không bọc AuthProvider (test) thì không có menu
   const name = p.author.display_name || 'Người dùng'
   const profilePath = p.author.username ? `/u/${p.author.username}` : null
+
+  // Đóng menu khi bấm ra ngoài hoặc nhấn Esc (không dựa vào blur: nút trên Safari không nhận focus khi bấm)
+  useEffect(() => {
+    if (!menu) return undefined
+    const onDown = (e) => { if (!menuRef.current?.contains(e.target)) setMenu(false) }
+    const onKey = (e) => { if (e.key === 'Escape') setMenu(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menu])
 
   // Gọi API rồi lấy lại số đếm thật từ server (tránh lệch khi bấm nhanh)
   async function toggle(fn, on) {
@@ -48,9 +75,9 @@ export default function Post({ post: initial, repostedBy, linkReplies = true }) 
             {p.author.username && <span className="muted small">@{p.author.username}</span>}
             <span className="post-time muted small">{timeAgo(p.created_at)}{p.edited_at && ' (đã chỉnh sửa)'}</span>
             {myId && (
-              <div className="post-menu">
+              <div className="post-menu" ref={menuRef}>
                 <button type="button" className="icon-btn" aria-label="Thêm tùy chọn" aria-expanded={menu}
-                  onClick={() => setMenu((v) => !v)} onBlur={() => setTimeout(() => setMenu(false), 150)}>
+                  onClick={() => setMenu((v) => !v)}>
                   <Icon name="more" size={20} />
                 </button>
                 {menu && (
@@ -63,7 +90,7 @@ export default function Post({ post: initial, repostedBy, linkReplies = true }) 
               </div>
             )}
           </div>
-          {p.content && <p className="post-text">{p.content}</p>}
+          {p.content && <p className="post-text"><Content text={p.content} hashtags={p.hashtags ?? []} /></p>}
           {images.length > 0 && (
             <div className="media-grid" style={{ gridTemplateColumns: images.length > 1 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', maxWidth: images.length > 1 ? '100%' : 280 }}>
               {images.map((m) => <img key={m.url} src={m.url} alt="Ảnh đính kèm" style={{ aspectRatio: '3 / 4', objectFit: 'cover', width: '100%', borderRadius: 12 }} />)}

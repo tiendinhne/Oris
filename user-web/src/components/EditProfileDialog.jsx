@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { userApi, fieldErrors } from '../api'
 import { useAuth } from '../auth'
+import { Icon } from './Icons'
 
 const FIELDS = ['display_name', 'username', 'bio', 'link_url']
+const FOCUSABLE = 'button:not([disabled]), input, textarea, select, a[href]'
 
 export default function EditProfileDialog({ profile, onClose, onSaved }) {
   const { reloadMe } = useAuth()
@@ -16,12 +18,36 @@ export default function EditProfileDialog({ profile, onClose, onSaved }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }))
+  const dialogRef = useRef(null)
+  const pressedOnBackdrop = useRef(false)
+
+  // Đang lưu thì không đóng: tránh đóng giữa chừng rồi hồ sơ vẫn đổi mà người dùng không thấy
+  const close = () => { if (!busy) onClose() }
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e) => {
+      if (e.key === 'Escape') close()
+      // Giữ Tab trong hộp thoại (aria-modal): đi vòng từ phần tử cuối về đầu và ngược lại
+      if (e.key === 'Tab' && dialogRef.current) {
+        const els = [...dialogRef.current.querySelectorAll(FOCUSABLE)]
+        if (!els.length) return
+        const first = els[0]
+        const last = els[els.length - 1]
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+      }
+    }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  })
+
+  // Mở: focus ô đầu tiên; đóng: trả focus về nút đã mở hộp thoại (ghi lại lúc render đầu, trước khi focus đổi).
+  // Làm trong cùng một effect thay vì autoFocus: StrictMode chạy setup/cleanup hai lần vẫn kết thúc ở ô đầu tiên.
+  const [opener] = useState(() => document.activeElement)
+  useEffect(() => {
+    dialogRef.current?.querySelector('input')?.focus()
+    return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus() }
+  }, [opener])
 
   async function submit(e) {
     e.preventDefault()
@@ -36,10 +62,9 @@ export default function EditProfileDialog({ profile, onClose, onSaved }) {
     setBusy(true)
     setFields({})
     setError('')
+    let saved
     try {
-      const saved = await userApi.update(diff)
-      await reloadMe()
-      onSaved(saved)
+      saved = await userApi.update(diff)
     } catch (err) {
       if (err.code === 'USERNAME_COOLDOWN') {
         const at = new Date(err.detail.available_at)
@@ -50,22 +75,28 @@ export default function EditProfileDialog({ profile, onClose, onSaved }) {
         if (FIELDS.some((k) => byField[k])) setFields(byField)
         else setError(err.message)
       }
-    } finally {
       setBusy(false)
+      return
     }
+    // Hồ sơ đã lưu: tải lại tên trên thanh điều hướng lỗi cũng không giữ hộp thoại mở
+    // (nếu giữ, bấm Lưu lần nữa sẽ gửi lại diff so với hồ sơ cũ)
+    await reloadMe().catch(() => {})
+    setBusy(false)
+    onSaved(saved)
   }
 
   const nameEmpty = !form.display_name.trim()
 
   return (
-    <div className="dialog-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+    // Chỉ đóng khi cả nhấn và thả chuột đều trên nền mờ: kéo chọn chữ trong ô nhập rồi thả ra ngoài không làm mất form
+    <div className="dialog-backdrop"
+      onMouseDown={(e) => { pressedOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={(e) => { if (pressedOnBackdrop.current && e.target === e.currentTarget) close() }}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title" ref={dialogRef}>
         <div className="dialog-head">
           <h2 id="edit-title">Chỉnh sửa hồ sơ</h2>
-          <button type="button" className="icon-btn" aria-label="Đóng" onClick={onClose}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
+          <button type="button" className="icon-btn" aria-label="Đóng" onClick={close} disabled={busy}>
+            <Icon name="close" strokeWidth={2} />
           </button>
         </div>
         <form onSubmit={submit}>
@@ -74,15 +105,17 @@ export default function EditProfileDialog({ profile, onClose, onSaved }) {
               <label htmlFor="display-name">Tên hiển thị</label>
               <span className="hint">{form.display_name.length}/50</span>
             </div>
-            <input id="display-name" maxLength={50} value={form.display_name} autoFocus
-              onChange={(e) => set('display_name', e.target.value)} aria-invalid={!!fields.display_name} />
-            {fields.display_name && <span className="hint bad">{fields.display_name}</span>}
+            <input id="display-name" maxLength={50} value={form.display_name}
+              onChange={(e) => set('display_name', e.target.value)} aria-invalid={!!fields.display_name}
+              aria-describedby={fields.display_name ? 'display-name-err' : undefined} />
+            {fields.display_name && <span id="display-name-err" className="hint bad">{fields.display_name}</span>}
           </div>
           <div className="field">
             <label htmlFor="username">Username</label>
             <div className={'input-prefix' + (fields.username ? ' invalid' : '')}>
               <span aria-hidden="true">@</span>
               <input id="username" value={form.username} autoComplete="off" aria-describedby="username-note"
+                aria-invalid={!!fields.username}
                 onChange={(e) => set('username', e.target.value.toLowerCase())} />
             </div>
             <span id="username-note" className={'hint' + (fields.username ? ' bad' : '')}>
@@ -95,18 +128,20 @@ export default function EditProfileDialog({ profile, onClose, onSaved }) {
               <span className="hint">{form.bio.length}/150</span>
             </div>
             <textarea id="bio" rows={3} maxLength={150} value={form.bio}
-              onChange={(e) => set('bio', e.target.value)} aria-invalid={!!fields.bio} />
-            {fields.bio && <span className="hint bad">{fields.bio}</span>}
+              onChange={(e) => set('bio', e.target.value)} aria-invalid={!!fields.bio}
+              aria-describedby={fields.bio ? 'bio-err' : undefined} />
+            {fields.bio && <span id="bio-err" className="hint bad">{fields.bio}</span>}
           </div>
           <div className="field">
             <label htmlFor="link">Liên kết <span className="muted">(không bắt buộc)</span></label>
             <input id="link" type="url" placeholder="https://" value={form.link_url}
-              onChange={(e) => set('link_url', e.target.value)} aria-invalid={!!fields.link_url} />
-            {fields.link_url && <span className="hint bad">{fields.link_url}</span>}
+              onChange={(e) => set('link_url', e.target.value)} aria-invalid={!!fields.link_url}
+              aria-describedby={fields.link_url ? 'link-err' : undefined} />
+            {fields.link_url && <span id="link-err" className="hint bad">{fields.link_url}</span>}
           </div>
           {error && <p role="alert" className="alert-error">{error}</p>}
           <div className="dialog-actions">
-            <button type="button" className="btn btn-outline" onClick={onClose}>Hủy</button>
+            <button type="button" className="btn btn-outline" onClick={close} disabled={busy}>Hủy</button>
             <button type="submit" className="btn btn-primary" disabled={busy || nameEmpty}>
               {busy ? 'Đang lưu…' : 'Lưu thay đổi'}
             </button>

@@ -15,6 +15,9 @@ const paths = {
   more: <><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></>,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   check: <path d="M5 12l5 5 9-10" />,
+  userPlus: <><circle cx="10" cy="8" r="4" /><path d="M3 21c0-4 3.1-6.5 7-6.5 1.4 0 2.7.3 3.8.9" /><path d="M19 14v6M16 17h6" /></>,
+  at: <><circle cx="12" cy="12" r="4" /><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1" /></>,
+  alert: <><path d="M12 3 2 20h20z" /><path d="M12 10v4M12 17h.01" /></>,
 }
 
 export function Icon({ name, size = 20, ...rest }) {

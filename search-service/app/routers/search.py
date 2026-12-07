@@ -68,14 +68,21 @@ async def search_posts(request: Request, q: str = Query(max_length=100), offset:
 @router.get("/trending/hashtags", summary="Top 10 hashtag thịnh hành trong 24 giờ")
 async def trending(_: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Top 10 hashtag trong 24 giờ; tính lại khi dữ liệu cũ hơn 15 phút."""
-    computed = await db.scalar(text("SELECT max(computed_at) FROM trending_hashtags"))
-    if computed is None or datetime.now(timezone.utc) - computed > TRENDING_TTL:
-        await db.execute(text("DELETE FROM trending_hashtags"))
-        await db.execute(text(
-            """INSERT INTO trending_hashtags (rank, hashtag, post_count, computed_at)
-               SELECT row_number() OVER (ORDER BY count(*) DESC, hashtag), hashtag, count(*), now()
-               FROM hashtag_usages WHERE created_at > now() - interval '24 hours'
-               GROUP BY hashtag ORDER BY count(*) DESC, hashtag LIMIT 10"""))
-        await db.commit()
+    def stale(computed) -> bool:
+        return computed is None or datetime.now(timezone.utc) - computed > TRENDING_TTL
+
+    last = text("SELECT max(computed_at) FROM trending_hashtags")
+    if stale(await db.scalar(last)):
+        # Nhiều request cùng thấy dữ liệu cũ (cột Trending có trên mọi trang) thì cùng DELETE + INSERT
+        # và đụng khóa chính rank -> 500. Khóa theo giao dịch: chỉ một request tính lại, request sau đọc lại rồi thôi.
+        await db.execute(text("SELECT pg_advisory_xact_lock(hashtext('trending_hashtags'))"))
+        if stale(await db.scalar(last)):
+            await db.execute(text("DELETE FROM trending_hashtags"))
+            await db.execute(text(
+                """INSERT INTO trending_hashtags (rank, hashtag, post_count, computed_at)
+                   SELECT row_number() OVER (ORDER BY count(*) DESC, hashtag), hashtag, count(*), now()
+                   FROM hashtag_usages WHERE created_at > now() - interval '24 hours'
+                   GROUP BY hashtag ORDER BY count(*) DESC, hashtag LIMIT 10"""))
+        await db.commit()  # nhả khóa
     rows = (await db.execute(text("SELECT rank, hashtag, post_count FROM trending_hashtags ORDER BY rank"))).mappings().all()
     return list(rows)

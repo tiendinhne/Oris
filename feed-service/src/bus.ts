@@ -17,7 +17,9 @@ export async function consume(queue: string, keys: string[], handle: (msg: any) 
       await ch.bindQueue('dead-letters', 'oris.events.dlx', '')
       await ch.assertQueue(queue, { durable: true, arguments: { 'x-dead-letter-exchange': 'oris.events.dlx' } })
       for (const k of keys) await ch.bindQueue(queue, 'oris.events', k)
-      await ch.prefetch(20)
+      // Mỗi lần một sự kiện: callback async với prefetch > 1 chạy song song, sự kiện đến sau (PostLiked)
+      // có thể xử lý trước sự kiện đến trước (PostCreated), và hai lượt thích cùng lúc tạo hai thông báo thay vì gộp
+      await ch.prefetch(1)
       await ch.consume(queue, async (m) => {
         if (!m) return
         try {

@@ -21,6 +21,7 @@ export default function FollowList() {
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState(null)
   const [following, setFollowing] = useState(() => new Set())
+  const [attempt, setAttempt] = useState(0) // tăng khi bấm "Thử lại" tải hồ sơ
 
   // Đổi người xem / đổi tab: dọn trạng thái ngay trong lúc render để không lộ dữ liệu cũ
   const [shownUser, setShownUser] = useState(username)
@@ -41,7 +42,7 @@ export default function FollowList() {
       .then((data) => { if (!ignore) setProfile(data) })
       .catch((err) => { if (!ignore) setProfileError({ notFound: err.code === 'USER_NOT_FOUND', message: err.message }) })
     return () => { ignore = true }
-  }, [username])
+  }, [username, attempt])
 
   const epoch = useRef(0)
   const fetchPage = useCallback(async (offset) => {
@@ -55,7 +56,12 @@ export default function FollowList() {
         offset === undefined ? userApi.relations() : null,
       ])
       if (mine !== epoch.current) return
-      setItems((old) => (offset === undefined ? data.items : [...old, ...data.items]))
+      setItems((old) => {
+        if (offset === undefined) return data.items
+        // Danh sách đổi giữa hai lần tải thì offset lệch, trang sau có thể lặp người đã có: bỏ để không trùng key
+        const seen = new Set(old.map((u) => u.id))
+        return [...old, ...data.items.filter((u) => !seen.has(u.id))]
+      })
       setNext(data.next_offset)
       if (rel) setFollowing(new Set(rel.following))
     } catch (err) {
@@ -77,11 +83,8 @@ export default function FollowList() {
   if (profileError?.notFound || listError?.notFound) {
     return <Shell active="none"><p className="muted center">Không tìm thấy người dùng này.</p></Shell>
   }
-  if (profileError) {
-    return <Shell active="none"><p role="alert" className="alert-error">{profileError.message}</p></Shell>
-  }
-
-  const isOwner = me?.username === username
+  // Hồ sơ chưa về (hoặc lỗi) thì đoán theo URL; có hồ sơ thì tin is_me của server
+  const isOwner = profile ? profile.is_me : me?.username === username
 
   function changed(id, nowFollowing) {
     setFollowing((old) => {
@@ -114,11 +117,24 @@ export default function FollowList() {
       <nav className="tabs" aria-label="Danh sách theo dõi">
         {tabs.map(([name, label, count]) => (
           <Link key={name} to={`/u/${username}/${name}`} aria-current={list === name ? 'page' : undefined}>
-            {label}{count !== undefined && <>{' '}<span className="tab-count">{fmt(count)}</span></>}
+            {label}{count !== undefined && <span className="tab-count">{fmt(count)}</span>}
           </Link>
         ))}
       </nav>
-      {listError && <p role="alert" className="alert-error">{listError.message}</p>}
+      {/* Lỗi tải tên / số đếm không che cả trang: danh sách vẫn dùng được */}
+      {profileError && (
+        <div role="alert" className="alert-error alert-row">
+          <span className="grow">{profileError.message}</span>
+          <button type="button" className="linklike" onClick={() => { setProfileError(null); setAttempt((a) => a + 1) }}>Thử lại</button>
+        </div>
+      )}
+      {listError && (
+        <div role="alert" className="alert-error alert-row">
+          <span className="grow">{listError.message}</span>
+          {/* Lỗi trang sau thì "Xem thêm" bên dưới đã là nút thử lại */}
+          {items.length === 0 && <button type="button" className="linklike" onClick={() => fetchPage()}>Thử lại</button>}
+        </div>
+      )}
       {items.length > 0 && (
         <ul className="card follow-list">
           {items.map((u) => (

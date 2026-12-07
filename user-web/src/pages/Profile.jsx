@@ -6,17 +6,20 @@ import EditProfileDialog from '../components/EditProfileDialog'
 import FollowButton from '../components/FollowButton'
 import Post from '../components/Post'
 import Shell from '../components/Shell'
+import { useAuth } from '../auth'
 
 const SAFE_LINK = /^https?:\/\//i
-const fmt =(n) => n.toLocaleString('vi-VN')
+const fmt = (n) => n.toLocaleString('vi-VN')
 
+// Cố định giờ Việt Nam: người tạo tài khoản lúc 0h ngày 1 (giờ VN) không bị hiện thành tháng trước trên máy khác múi giờ
 function joinedLabel(iso) {
   const d = new Date(iso)
-  return `Tham gia tháng ${d.getMonth() + 1}/${d.getFullYear()}`
+  return `Tham gia tháng ${d.toLocaleDateString('vi-VN', { month: 'numeric', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' })}`
 }
 
 export default function Profile() {
   const { username } = useParams()
+  const { me } = useAuth()
   const navigate = useNavigate()
   const [profile, setProfile] = useState(null)
   const [error, setError] = useState(null) // { notFound, message }
@@ -26,6 +29,7 @@ export default function Profile() {
   const [loading, setLoading] = useState(true)
   const [postsError, setPostsError] = useState('')
   const [editing, setEditing] = useState(false)
+  const [attempt, setAttempt] = useState(0) // tăng khi bấm "Thử lại" tải hồ sơ
 
   // Đổi người xem: dọn trạng thái ngay trong lúc render để không lộ dữ liệu của người cũ
   const [shownUser, setShownUser] = useState(username)
@@ -44,7 +48,7 @@ export default function Profile() {
       .then((data) => { if (!ignore) setProfile(data) })
       .catch((err) => { if (!ignore) setError({ notFound: err.code === 'USER_NOT_FOUND', message: err.message }) })
     return () => { ignore = true }
-  }, [username])
+  }, [username, attempt])
 
   // Tải lại sau khi theo dõi / lưu hồ sơ để số liệu đúng; bỏ qua nếu đã sang người khác
   const reloadProfile = useCallback(async () => {
@@ -84,18 +88,32 @@ export default function Profile() {
     else reloadProfile()
   }
 
+  // Dọn danh sách ngay khi đổi tab: không để lộ một khung hình bài của tab cũ với loading = false
+  function selectTab(key) {
+    if (key === tab) return
+    setTab(key); setItems([]); setNext(null); setPostsError(''); setLoading(true)
+  }
+
+  // Hồ sơ chưa về thì đoán theo URL để mục "Hồ sơ" trên Nav sáng ngay
+  const isMe = profile ? profile.is_me : me?.username === username
+
   if (error) {
     return (
-      <Shell active="none">
-        {error.notFound
-          ? <p className="muted center">Không tìm thấy người dùng này.</p>
-          : <p role="alert" className="alert-error">{error.message}</p>}
+      <Shell active={isMe ? 'profile' : 'none'}>
+        {error.notFound ? (
+          <p className="muted center">Không tìm thấy người dùng này.</p>
+        ) : (
+          <div role="alert" className="alert-error alert-row">
+            <span className="grow">{error.message}</span>
+            <button type="button" className="linklike" onClick={() => { setError(null); setAttempt((a) => a + 1) }}>Thử lại</button>
+          </div>
+        )}
       </Shell>
     )
   }
 
   return (
-    <Shell active={profile?.is_me ? 'profile' : 'none'}>
+    <Shell active={isMe ? 'profile' : 'none'}>
       {!profile && <p className="muted small center">Đang tải…</p>}
       {profile && (
         <section className="card profile-head">
@@ -134,10 +152,16 @@ export default function Profile() {
       <nav className="tabs" aria-label="Nội dung hồ sơ">
         {[['posts', 'Bài viết'], ['replies', 'Trả lời']].map(([key, label]) => (
           <a key={key} href="#" aria-current={tab === key ? 'page' : undefined}
-            onClick={(e) => { e.preventDefault(); setTab(key) }}>{label}</a>
+            onClick={(e) => { e.preventDefault(); selectTab(key) }}>{label}</a>
         ))}
       </nav>
-      {postsError && <p role="alert" className="alert-error">{postsError}</p>}
+      {postsError && (
+        <div role="alert" className="alert-error alert-row">
+          <span className="grow">{postsError}</span>
+          {/* Lỗi trang sau thì "Xem thêm" bên dưới đã là nút thử lại */}
+          {items.length === 0 && <button type="button" className="linklike" onClick={() => fetchPosts()}>Thử lại</button>}
+        </div>
+      )}
       {items.map((p) => <Post key={p.id} post={p} />)}
       {!loading && !postsError && items.length === 0 && (
         <p className="muted small center">{tab === 'posts' ? 'Chưa có bài viết.' : 'Chưa có trả lời.'}</p>

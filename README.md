@@ -14,6 +14,9 @@ cp .env.example .env          # rồi đổi mật khẩu trong .env
 docker compose up --build
 ```
 
+Sau khi pull mà service Node báo `Cannot find module ...` (thêm thư viện mới, ví dụ `amqplib`): Compose đang dùng lại volume
+`node_modules` cũ, chạy `docker compose up -d --build -V` để tạo lại.
+
 ## Dữ liệu và tài khoản admin
 
 Bảng được tạo tự động khi service khởi động (`alembic upgrade head`). Database bắt đầu **trống**; chỉ có một tài khoản admin
@@ -98,8 +101,11 @@ Cần access token (trừ đăng ký, đăng nhập, xác minh, quên mật kh�
 (`app/notify.py` → `publish_event`). Gửi lỗi chỉ ghi log, không làm hỏng thao tác chính. Feed và Search lấy nội dung bài từ Post qua `POST /posts/batch`.
 
 **Giao diện người dùng** (`user-web/`, http://localhost:5174): đăng ký, xác minh email, đăng nhập, bảng tin Theo dõi / Khám phá, đăng bài, chi tiết bài, trả lời, thích, đăng lại,
-hồ sơ (xem, sửa hồ sơ, theo dõi, danh sách người theo dõi / đang theo dõi).
-Chưa có màn hình tìm kiếm, thông báo.
+hồ sơ (xem, sửa hồ sơ, theo dõi, danh sách người theo dõi / đang theo dõi), tìm kiếm (tab Bài viết / Người dùng, gõ `#tag` thì mở trang hashtag),
+trang hashtag, hashtag thịnh hành, thông báo (Tất cả / Chưa đọc, đánh dấu đã đọc), cài đặt thông báo, cài đặt tài khoản
+(chặn, đổi mật khẩu, xóa tài khoản), quên / đặt lại mật khẩu, xóa và báo cáo bài viết.
+Chưa làm vì backend chưa hỗ trợ: lọc / sắp xếp kết quả tìm bài theo thời gian, lọc thông báo theo loại, tab "Phổ biến nhất" ở trang hashtag.
+Phạm vi "Từ mọi người / Người bạn theo dõi" trong cài đặt thông báo được lưu nhưng Notification Service chưa áp dụng khi tạo thông báo.
 
 Danh sách đầy đủ các API: [`docs/api_endpoint.md`](docs/api_endpoint.md); kịch bản test từng API trên Thunder Client: [`docs/api_demo.md`](docs/api_demo.md).
 

@@ -1,10 +1,13 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { userApi, postApi, fieldErrors, ApiError } from './api'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { userApi, postApi, searchApi, notifApi, fieldErrors, ApiError } from './api'
 
 const ok = (status = 200, body = {}) => ({ ok: true, status, json: async () => body })
 
 beforeEach(() => {
-  globalThis.fetch = vi.fn(async () => ok())
+  vi.stubGlobal('fetch', vi.fn(async () => ok()))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 const lastCall = () => globalThis.fetch.mock.calls.at(-1)
@@ -49,10 +52,50 @@ describe('userApi', () => {
   })
 })
 
-describe('postApi.byUser', () => {
-  it('thêm ?replies=true', async () => {
+describe('postApi', () => {
+  it('byUser thêm ?replies=true', async () => {
     await postApi.byUser('a', { replies: true })
     expect(lastCall()[0]).toBe('/api/post/posts/by-user/a?replies=true')
+  })
+
+  it('hashtag mã hóa tên và nhận cursor', async () => {
+    await postApi.hashtag('cà phê', { cursor: 'c1' })
+    expect(lastCall()[0]).toBe('/api/post/hashtags/c%C3%A0%20ph%C3%AA/posts?cursor=c1')
+  })
+})
+
+describe('searchApi', () => {
+  it('users và posts gửi q và offset', async () => {
+    await searchApi.users('@thu', { offset: 20 })
+    expect(lastCall()[0]).toBe('/api/search/search/users?q=%40thu&offset=20')
+    await searchApi.posts('cà phê')
+    expect(lastCall()[0]).toBe('/api/search/search/posts?q=c%C3%A0+ph%C3%AA')
+  })
+})
+
+describe('notifApi', () => {
+  it('list nhận unread và cursor, bỏ unread khi không lọc', async () => {
+    await notifApi.list({ unread: true, cursor: 'x' })
+    expect(lastCall()[0]).toBe('/api/notification/notifications?unread=true&cursor=x')
+    await notifApi.list({ unread: undefined })
+    expect(lastCall()[0]).toBe('/api/notification/notifications')
+  })
+
+  it('read, readAll gọi POST', async () => {
+    await notifApi.read('id1')
+    expect(lastCall()[0]).toBe('/api/notification/notifications/id1/read')
+    expect(lastCall()[1].method).toBe('POST')
+    await notifApi.readAll()
+    expect(lastCall()[0]).toBe('/api/notification/notifications/read-all')
+    expect(lastCall()[1].method).toBe('POST')
+  })
+
+  it('setSetting gửi PUT với body', async () => {
+    await notifApi.setSetting('LIKE', { enabled: false })
+    const [url, init] = lastCall()
+    expect(url).toBe('/api/notification/notifications/settings/LIKE')
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(init.body)).toEqual({ enabled: false })
   })
 })
 
