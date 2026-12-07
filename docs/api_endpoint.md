@@ -207,6 +207,7 @@ Tất cả yêu cầu **Đăng nhập**. Bài đã xóa, bài Riêng tư của n
 | POST | `/internal/notifications` | Nội bộ (X-Internal-Key) | body: `user_id` (UUID), `message` (1-1000), `kind?` (SYSTEM\|EMAIL) | Tạo thông báo hệ thống cho một người dùng. | |
 | POST | `/internal/events` | Nội bộ (X-Internal-Key) | body: `type` (LIKE\|REPLY\|REPOST\|FOLLOW\|MENTION), `recipient_id`, `actor_id`, `actor_name`, `post_id?`, `remove?` | Nhận sự kiện từ auth/post để tạo, gộp hoặc gỡ thông báo. Trả 200 `{status}` (`created`, `grouped`, `removed`, `ignored`, `disabled`). Tự tương tác với chính mình thì bỏ qua. | BR-NO1-02 (gộp LIKE, REPOST, FOLLOW), BR-NO1-05 (hoàn tác) |
 | GET | `/notifications` | Đăng nhập | query: `unread` (`true`), `limit` (1-100, mặc định 20), `cursor` | Thông báo của mình, mới nhất trước, `{items, next_cursor}`. | |
+| GET | `/notifications/stream` | Đăng nhập | không | Luồng **Server-Sent Events** (`text/event-stream`): giữ kết nối mở, có thông báo mới thì server đẩy `event: notification` với `data: {kind, message, post_id, unread}`; ping `: ping` mỗi 25 giây. Trình duyệt gửi token bằng header (dùng `fetch`, không dùng `EventSource`). | |
 | GET | `/notifications/unread-count` | Đăng nhập | không | Số thông báo chưa đọc: `{count}`. | |
 | POST | `/notifications/read-all` | Đăng nhập | không | Đánh dấu đã đọc tất cả, trả 200 `{updated}`. | |
 | POST | `/notifications/{id}/read` | Đăng nhập | path: `id` (UUID) | Đánh dấu một thông báo đã đọc, trả 200 thông báo đó. Không phải của mình: 404 `NOTIFICATION_NOT_FOUND`. | |

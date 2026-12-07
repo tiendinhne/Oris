@@ -37,7 +37,7 @@ function Message({ n }) {
 }
 
 export default function Notifications() {
-  const { me, unread, setUnread, refreshUnread } = useAuth()
+  const { me, unread, live, setUnread, refreshUnread } = useAuth()
   const [filter, setFilter] = useState('all')
   const [version, setVersion] = useState(0) // tăng sau "Đánh dấu tất cả đã đọc" để tải lại danh sách
   const [busy, setBusy] = useState(false)
@@ -46,6 +46,9 @@ export default function Notifications() {
 
   // Vào trang thì lấy lại số chưa đọc ngay, không chờ lượt làm mới 30 giây
   useEffect(() => { refreshUnread() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Có thông báo mới đẩy tới khi đang xem trang này thì tải lại danh sách ngay
+  useEffect(() => { if (live) setVersion((v) => v + 1) }, [live])
 
   async function readAll() {
     setBusy(true)

@@ -1,11 +1,12 @@
 import { Body, Controller, Get, Param, Put, Post, HttpCode, Req, UseGuards } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiSecurity, ApiTags } from '@nestjs/swagger'
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm'
-import { DataSource, Repository } from 'typeorm'
+import { DataSource, IsNull, Repository } from 'typeorm'
 import { CurrentUser, InternalGuard, JwtGuard } from './auth.guard'
 import { EventDto, UpdateSettingDto } from './dto'
 import { apiError } from './errors'
 import { Notification, NotificationActor, NotificationSetting } from './notification.entity'
+import { StreamHub } from './stream.hub'
 
 const CONFIGURABLE = ['LIKE', 'REPLY', 'REPOST', 'FOLLOW', 'MENTION'] as const
 const GROUPED = ['LIKE', 'REPOST', 'FOLLOW']  // BR-NO1-02: gộp "A và N người khác"
@@ -22,6 +23,7 @@ export class EventsController {
   constructor(
     @InjectDataSource() private db: DataSource,
     @InjectRepository(NotificationSetting) private settings: Repository<NotificationSetting>,
+    private hub: StreamHub,
   ) {}
 
   /** Auth / Post báo có người thích, trả lời, theo dõi... `remove: true` khi họ hoàn tác (BR-NO1-05). */
@@ -32,7 +34,7 @@ export class EventsController {
   async event(@Body() e: EventDto) {
     if (e.recipient_id === e.actor_id) return { status: 'ignored' }
     // Idempotent consumer: event_id ghi cùng transaction với thông báo; RabbitMQ giao lại thì bỏ qua, không tạo trùng
-    return this.db.transaction(async (m) => {
+    const result = await this.db.transaction(async (m) => {
       if (e.event_id) {
         const fresh = await m.query(
           'INSERT INTO processed_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id', [e.event_id])
@@ -41,6 +43,15 @@ export class EventsController {
       return this.apply(e, m.getRepository(Notification), m.getRepository(NotificationActor),
         m.getRepository(NotificationSetting))
     })
+    await this.pushLive(e, result)
+    return result
+  }
+
+  /** Thông báo mới hoặc vừa được gộp thêm người: đẩy xuống trình duyệt đang mở (SSE), sau khi đã commit. */
+  private async pushLive(e: EventDto, r: { status: string; message?: string }) {
+    if (!r.message || (r.status !== 'created' && r.status !== 'grouped')) return
+    const unread = await this.db.getRepository(Notification).count({ where: { userId: e.recipient_id, readAt: IsNull() } })
+    this.hub.push(e.recipient_id, 'notification', { kind: e.type, message: r.message, post_id: e.post_id ?? null, unread })
   }
 
   private async apply(e: EventDto, notifs: Repository<Notification>, actors: Repository<NotificationActor>,
@@ -54,7 +65,7 @@ export class EventsController {
       await notifs.save(notifs.create({
         userId: e.recipient_id, kind: e.type, postId: e.post_id ?? null, message: text(e.type, e.actor_name, 1), actorCount: 1,
       }))
-      return { status: 'created' }
+      return { status: 'created', message: text(e.type, e.actor_name, 1) }
     }
 
     const groupKey = `${e.type}:${e.post_id ?? 'profile'}:${new Date().toISOString().slice(0, 10)}`
@@ -76,7 +87,7 @@ export class EventsController {
     await notifs.update(n.id, {
       actorCount: count, message: text(e.type, e.actor_name, count), readAt: null, lastActivityAt: new Date(),
     })
-    return { status: 'grouped', count }
+    return { status: 'grouped', count, message: text(e.type, e.actor_name, count) }
   }
 
   /** Cài đặt từng loại; loại chưa có dòng nghĩa là bật cho mọi người. */

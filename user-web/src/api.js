@@ -57,7 +57,7 @@ async function raw(path, { method = 'GET', body, token, idempotencyKey } = {}) {
   return data
 }
 
-async function refreshAccessToken() {
+export async function refreshAccessToken() {
   const t = tokens.get()
   if (!t?.refresh_token) return null
   try {
@@ -156,4 +156,68 @@ export const notifApi = {
 export const miscApi = {
   trending: () => api('/api/search/trending/hashtags'),
   unread: () => api('/api/notification/notifications/unread-count'),
+}
+
+// ---- Thông báo thời gian thực (Server-Sent Events) ----
+// Dùng fetch thay EventSource vì EventSource không gửi được header Authorization (không muốn để token trên URL).
+
+/** Tách một khối SSE ("event: x" rồi "data: {...}") thành { event, data }; khối chú thích (": ping") trả null. */
+export function parseSseBlock(block) {
+  let event = 'message'
+  const data = []
+  for (const line of block.split(/\r?\n/)) {
+    if (line.startsWith('event:')) event = line.slice(6).trim()
+    else if (line.startsWith('data:')) data.push(line.slice(5).trim())
+  }
+  if (!data.length) return null
+  try { return { event, data: JSON.parse(data.join('\n')) } } catch { return null }
+}
+
+async function readSse(body, onEvent) {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return
+    buf += decoder.decode(value, { stream: true })
+    let i
+    while ((i = buf.search(/\r?\n\r?\n/)) >= 0) {
+      const msg = parseSseBlock(buf.slice(0, i))
+      buf = buf.slice(i).replace(/^\r?\n\r?\n/, '')
+      if (msg) onEvent(msg.event, msg.data)
+    }
+  }
+}
+
+/** Mở luồng thông báo, tự nối lại (chờ tăng dần tới 30 giây) và tự làm mới token hết hạn. Trả về hàm đóng luồng. */
+export function streamNotifications(onEvent) {
+  const ctrl = new AbortController()
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  ;(async () => {
+    let delay = 1000
+    let retried401 = false
+    while (!ctrl.signal.aborted) {
+      try {
+        const res = await fetch('/api/notification/notifications/stream', {
+          headers: { Authorization: `Bearer ${tokens.get()?.access_token}`, Accept: 'text/event-stream' },
+          signal: ctrl.signal,
+        })
+        if (res.status === 401) {
+          if (retried401 || !(await refreshAccessToken())) return // hết phiên: request thường kế tiếp sẽ đưa về đăng nhập
+          retried401 = true
+          continue
+        }
+        if (!res.ok || !res.body) throw new Error('stream')
+        retried401 = false
+        delay = 1000
+        await readSse(res.body, onEvent)
+      } catch {
+        if (ctrl.signal.aborted) return
+      }
+      await sleep(delay)
+      delay = Math.min(delay * 2, 30000)
+    }
+  })()
+  return () => ctrl.abort()
 }

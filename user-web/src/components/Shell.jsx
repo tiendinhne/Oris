@@ -1,3 +1,4 @@
+import LiveToast from './LiveToast'
 import Nav from './Nav'
 import Trending from './Trending'
 
@@ -6,6 +7,7 @@ export default function Shell({ active, children }) {
   return (
     <div className="shell">
       <Nav active={active} />
+      <LiveToast />
       <main className="shell-main">
         <div className="shell-col">{children}</div>
         <Trending />
