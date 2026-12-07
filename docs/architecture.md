@@ -47,6 +47,8 @@ flowchart LR
     SEARCH --- D5
 ```
 
+*Ảnh PNG để chèn vào báo cáo: [architecture-overview.png](images/architecture-overview.png) (xếp theo chiều dọc cho gọn) và [delete-post-sequence.png](images/delete-post-sequence.png).*
+
 Nét liền đậm: gọi đồng bộ, lỗi thì hủy thao tác. Nét đứt: sự kiện bất đồng bộ qua RabbitMQ; broker chết thì chỉ ghi cảnh báo, không làm hỏng thao tác chính.
 
 ## 2. Luồng xóa bài vi phạm (transaction + concurrency)
