@@ -58,7 +58,7 @@ Lưu ý: `GET /posts/{post_id}/likes` dùng tên `cursor` / `next_cursor` nhưng
 
 ### 1.4 OTP giả (tạm thời)
 
-Mã OTP xác minh email hiện **luôn là `1234`** (biến môi trường `MOCK_OTP`, mặc định `1234` trong `docker-compose.yml`) và email chỉ được ghi log nếu chưa cấu hình SMTP. Đây là cấu hình **tạm thời** để demo; đặt `MOCK_OTP=` (trống) trong `.env` để sinh mã 6 số thật. Mã hết hạn sau 10 phút, nhập sai 5 lần thì phải gửi lại.
+Mã OTP xác minh email là **6 số ngẫu nhiên gửi qua email** (cần `SMTP_*` trong `.env`; chưa cấu hình thì chỉ ghi log). Biến `MOCK_OTP=1234` chỉ dùng khi chạy pytest/seed/CI. Mã hết hạn sau 10 phút, nhập sai 5 lần thì phải gửi lại.
 
 ### 1.5 Sai lệch đã biết giữa README và code
 
