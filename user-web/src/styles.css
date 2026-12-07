@@ -4,7 +4,7 @@
   --surface: #ffffff;
   --ink: #0f172a;
   --ink-2: #334155;
-  --ink-3: #64748b;
+  --ink-3: #566579; /* tối hơn #64748b: chữ phụ đạt tương phản 4.5:1 trên nền --bg */
   --line: #e4e7ef;
   --line-soft: #eef0f6;
   --input-border: #cbd2e1;
@@ -32,7 +32,7 @@ button { cursor: pointer; }
 .center { text-align: center; }
 .grow { flex-grow: 1; min-width: 0; }
 .col { display: flex; flex-direction: column; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- Thành phần chung ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
@@ -336,3 +336,70 @@ a.noti:hover, button.noti:hover { background: var(--line-soft); color: var(--ink
 .composer-options .linklike { padding: 0 6px; }
 .composer-options .linklike { font-size: 13px; }
 .composer-options select { padding-right: 26px; }
+
+/* =====================================================================
+   Cải tiến giao diện: chuyển động, khung chờ, vùng chạm, thanh tab dưới trên điện thoại
+   ===================================================================== */
+:root { --ease: cubic-bezier(0.2, 0.6, 0.2, 1); --t-fast: 120ms; --t: 180ms; }
+
+/* Chuyển trạng thái mượt thay vì nhảy tức thì (chỉ đổi màu / viền / bóng, không đổi kích thước) */
+.btn, .icon-btn, .nav-item, .tabs a, .menu button, .post-actions > *, .chip, .linklike, .composer-remove, .pw-toggle,
+.field input, .field textarea, .field select, .composer textarea, .composer select, .composer-add input, .setting-row select {
+  transition: background-color var(--t) var(--ease), color var(--t) var(--ease), border-color var(--t) var(--ease),
+    box-shadow var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t) var(--ease);
+}
+.btn:active:not(:disabled), .icon-btn:active, .post-actions > button:active { transform: scale(0.96); }
+.post { transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease); }
+.post:hover { border-color: #d3d8e6; box-shadow: 0 1px 8px rgba(15, 23, 42, 0.05); }
+
+/* Hộp thoại, menu và toast xuất hiện nhẹ nhàng */
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.dialog-backdrop { animation: fade-in var(--t) var(--ease); }
+.dialog { animation: pop-in 220ms var(--ease); }
+.menu { animation: pop-in var(--t) var(--ease); transform-origin: top right; }
+.toast { animation: slide-up 240ms var(--ease); }
+
+/* Khung chờ (skeleton) */
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.skel { background: linear-gradient(90deg, var(--line-soft) 25%, #e3e7f1 40%, var(--line-soft) 55%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; border-radius: 8px; }
+.skel-list { display: flex; flex-direction: column; gap: 16px; }
+.post-skel { display: flex; gap: 12px; padding: 16px 20px; }
+.skel-avatar { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; }
+.skel-lines { flex: 1; display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.skel-line { height: 12px; }
+.skel-w40 { width: 40%; }
+.skel-w80 { width: 80%; }
+
+/* Tôn trọng người dùng tắt hiệu ứng chuyển động */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .skel { animation: none; }
+}
+
+/* Màn hình cảm ứng: vùng chạm tối thiểu 44px và khoảng cách đủ rộng */
+@media (pointer: coarse) {
+  .icon-btn, .post-menu { min-width: 44px; min-height: 44px; }
+  .post-actions > * { min-height: 44px; }
+  .composer-remove { width: 32px; height: 32px; }
+  .menu button { padding: 13px 12px; }
+  .btn, .composer-options select { min-height: 44px; }
+}
+
+/* Điện thoại: thanh tác vụ dán đáy (vùng ngón cái), thanh trên chỉ còn logo + tài khoản, nút Đăng bài nổi */
+@media (max-width: 760px) {
+  .nav { position: sticky; top: 0; z-index: 30; flex-wrap: nowrap; justify-content: space-between; padding: 8px 16px; background: var(--surface); } /* không dùng backdrop-filter: nó làm phần tử fixed bên trong (thanh tab dưới) bị neo theo thanh trên */
+  .nav-account { margin-left: auto; gap: 4px; }
+  .nav-account-name { display: none; }
+  .nav-items { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; flex-direction: row; flex-wrap: nowrap; justify-content: space-around; gap: 0;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+  .nav-item { position: relative; flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; height: 56px; padding: 0 2px; font-size: 12px; border-radius: 10px; }
+  .nav-item .grow { flex-grow: 0; }
+  .nav-item .badge { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
+  .nav > .btn-primary { position: fixed; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 40; width: 56px; height: 56px; padding: 0; border-radius: 50%; font-size: 0; box-shadow: 0 6px 16px rgba(79, 70, 229, 0.4); }
+  .shell-main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .toast { left: 16px; right: 16px; bottom: calc(144px + env(safe-area-inset-bottom)); max-width: none; }
+  .post { padding: 14px 16px 8px; }
+  .composer { padding: 14px 16px; }
+}

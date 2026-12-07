@@ -34,7 +34,7 @@ export default function Hashtag() {
         </p>
       </section>
       {list.items.map((p) => <Post key={p.id} post={p} />)}
-      <PagedFooter p={list} empty="Chưa có bài viết nào với hashtag này." />
+      <PagedFooter p={list} empty="Chưa có bài viết nào với hashtag này." skeleton />
     </Shell>
   )
 }

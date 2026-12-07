@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import Composer from '../components/Composer'
+import { PostSkeletons } from '../components/Skeleton'
 import Post from '../components/Post'
 import Shell from '../components/Shell'
 import { feedApi } from '../api'
@@ -51,7 +52,8 @@ export default function Feed() {
           {tab === 'following' ? 'Chưa có bài nào. Hãy đăng bài đầu tiên hoặc theo dõi thêm người khác.' : 'Chưa có bài nổi bật.'}
         </p>
       )}
-      {loading && <p className="muted small center">Đang tải bài viết…</p>}
+      {loading && items.length === 0 && <PostSkeletons />}
+      {loading && items.length > 0 && <p className="muted small center">Đang tải bài viết…</p>}
       {!loading && next && <button type="button" className="btn btn-primary" onClick={() => load(next)}>Xem thêm</button>}
     </Shell>
   )
