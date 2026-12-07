@@ -51,7 +51,7 @@ export default function Verify() {
         </div>
         {error && <p role="alert" className="alert-error">{error}</p>}
         {info && <p className="hint ok">{info}</p>}
-        <button type="submit" className="btn btn-primary btn-xl" disabled={busy || code.length < 4}>{/* 4 số khi dùng MOCK_OTP, mã thật 6 số */}
+        <button type="submit" className="btn btn-primary btn-xl" disabled={busy || code.length < 4}>
           {busy ? 'Đang xác minh…' : 'Xác minh'}
         </button>
         <p className="auth-alt">Chưa nhận được mã? <button type="button" className="linklike" onClick={resend}><b>Gửi lại</b></button></p>

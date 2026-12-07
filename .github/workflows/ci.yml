@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
       - run: docker compose up -d --build postgres auth-service post-service notification-service feed-service search-service gateway
+        env:
+          MOCK_OTP: "1234"  # CI không có email thật
       - name: Chờ service sẵn sàng
         run: |
           for i in $(seq 1 60); do

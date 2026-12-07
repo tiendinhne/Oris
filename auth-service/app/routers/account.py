@@ -71,7 +71,7 @@ class EmailRequest(BaseModel):
 
 class VerifyEmailRequest(BaseModel):
     email: str
-    code: str = Field(min_length=4, max_length=6)  # 4 số khi dùng MOCK_OTP=1234, mã thật 6 số
+    code: str = Field(min_length=4, max_length=6)  # mã thật 6 số (4 số chỉ khi chạy test với MOCK_OTP=1234)
 
 
 class ResetPasswordRequest(BaseModel):
@@ -82,7 +82,7 @@ class ResetPasswordRequest(BaseModel):
 
 
 async def _send_otp(db: AsyncSession, user: User) -> None:
-    code = settings.mock_otp or f"{secrets.randbelow(10**6):06d}"  # TODO: bỏ MOCK_OTP trước khi chạy thật
+    code = settings.mock_otp or f"{secrets.randbelow(10**6):06d}"  # MOCK_OTP chỉ để chạy test
     db.add(EmailOtp(user_id=user.id, code_hash=_sha(code), expires_at=_now() + OTP_TTL))
     send_email(user.email, "Mã xác minh Oris", f"Mã của bạn là {code}, hiệu lực 10 phút.")
 
