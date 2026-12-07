@@ -11,7 +11,6 @@ const items = [
   ['settings', '/settings', 'settings', 'Cài đặt'],
 ]
 
-// Tìm kiếm, Thông báo, Cài đặt chưa có màn hình: route dự kiến tạm rơi về trang chủ.
 export default function Nav({ active = 'home' }) {
   const { me, unread, signOut } = useAuth()
   return (

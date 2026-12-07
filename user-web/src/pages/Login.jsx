@@ -46,7 +46,7 @@ export default function Login() {
           <input id="email" name="email" type="email" autoComplete="username" />
         </div>
         <div className="field">
-          <label htmlFor="password">Mật khẩu</label>
+          <div className="field-row"><label htmlFor="password">Mật khẩu</label><Link to="/forgot-password">Quên mật khẩu?</Link></div>
           <input id="password" name="password" type="password" autoComplete="current-password"
             aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} />
         </div>

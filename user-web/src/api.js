@@ -90,6 +90,8 @@ export const authApi = {
   verifyEmail: (email, code) => raw('/api/auth/auth/verify-email', { method: 'POST', body: { email, code } }),
   resendOtp: (email) => raw('/api/auth/auth/resend-otp', { method: 'POST', body: { email } }),
   me: () => api('/api/auth/auth/me'),
+  forgot: (email) => raw('/api/auth/auth/forgot-password', { method: 'POST', body: { email } }),
+  reset: (token, new_password) => raw('/api/auth/auth/reset-password', { method: 'POST', body: { token, new_password } }),
 }
 
 export const userApi = {
@@ -98,6 +100,10 @@ export const userApi = {
   follow: (username, on) => api(`/api/auth/users/${encodeURIComponent(username)}/follow`, { method: on ? 'POST' : 'DELETE' }),
   followers: (username, p) => api(`/api/auth/users/${encodeURIComponent(username)}/followers${qs(p)}`),
   following: (username, p) => api(`/api/auth/users/${encodeURIComponent(username)}/following${qs(p)}`),
+  blocks: () => api('/api/auth/users/me/blocks'),
+  block: (username, on) => api(`/api/auth/users/${encodeURIComponent(username)}/block`, { method: on ? 'POST' : 'DELETE' }),
+  changePassword: (old_password, new_password) => post('/api/auth/users/me/password', { old_password, new_password }),
+  deactivate: (password) => api('/api/auth/users/me', { method: 'DELETE', body: { password } }),
   relations: () => api('/api/auth/users/me/relations'),
 }
 
@@ -108,12 +114,28 @@ export const postApi = {
   reply: (id, body) => post(`/api/post/posts/${id}/replies`, body),
   like: (id, on) => api(`/api/post/posts/${id}/like`, { method: on ? 'POST' : 'DELETE' }),
   repost: (id, on) => api(`/api/post/posts/${id}/repost`, { method: on ? 'POST' : 'DELETE' }),
+  remove: (id) => api(`/api/post/posts/${id}`, { method: 'DELETE' }),
+  report: (id, body) => post(`/api/post/posts/${id}/report`, body),
+  hashtag: (name, p) => api(`/api/post/hashtags/${encodeURIComponent(name)}/posts${qs(p)}`),
   byUser: (username, p) => api(`/api/post/posts/by-user/${encodeURIComponent(username)}${qs(p)}`),
 }
 
 export const feedApi = {
   following: (p) => api(`/api/feed/feed${qs(p)}`),
   explore: (p) => api(`/api/feed/feed/explore${qs(p)}`),
+}
+
+export const searchApi = {
+  users: (q, p) => api(`/api/search/search/users${qs({ q, ...p })}`),
+  posts: (q, p) => api(`/api/search/search/posts${qs({ q, ...p })}`),
+}
+
+export const notifApi = {
+  list: (p) => api(`/api/notification/notifications${qs(p)}`),
+  read: (id) => api(`/api/notification/notifications/${id}/read`, { method: 'POST', body: {} }),
+  readAll: () => api('/api/notification/notifications/read-all', { method: 'POST', body: {} }),
+  settings: () => api('/api/notification/notifications/settings'),
+  setSetting: (type, body) => api(`/api/notification/notifications/settings/${type}`, { method: 'PUT', body }),
 }
 
 export const miscApi = {

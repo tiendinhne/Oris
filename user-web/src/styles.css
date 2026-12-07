@@ -210,3 +210,36 @@ button { cursor: pointer; }
 .follow-name:hover { color: var(--ink); }
 .follow-bio { font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .follow-row .btn { padding: 0 16px; border-radius: 10px; font-size: 14px; white-space: nowrap; }
+
+/* ---------- Tìm kiếm, thông báo, cài đặt, menu bài viết ---------- */
+.searchbox { display: flex; gap: 10px; }
+.searchbox input { flex-grow: 1; height: 44px; padding: 0 14px; border: 1px solid var(--input-border); border-radius: 22px; background: var(--surface); }
+.page-head .grow { flex-grow: 1; }
+.notif-list { list-style: none; margin: 0; padding: 4px 0; }
+.notif { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 14px 20px; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.notif:hover { background: var(--line-soft); }
+.notif.unread { background: var(--primary-soft); }
+.notif-dot { width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: transparent; flex-shrink: 0; }
+.notif.unread .notif-dot { background: var(--primary); }
+.notif-msg { display: block; }
+.switch { position: relative; width: 44px; height: 26px; border: 0; border-radius: 13px; background: var(--input-border); cursor: pointer; flex-shrink: 0; }
+.switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.switch[aria-checked='true'] { background: var(--primary); }
+.switch[aria-checked='true'] span { transform: translateX(18px); }
+.settings-card { padding: 20px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.settings-card > form, .settings-card form { width: 100%; display: flex; flex-direction: column; gap: 14px; }
+.settings-card h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.settings-card .follow-list { width: 100%; padding: 0; }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover { background: #991b1b; color: #fff; }
+.danger-zone { border-color: #fecaca; }
+.post-menu { position: relative; }
+.post-menu .icon-btn { width: 32px; height: 32px; }
+.menu { position: absolute; right: 0; top: 34px; z-index: 20; min-width: 190px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); }
+.menu button { display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
+.menu button:hover { background: var(--line-soft); }
+.menu .danger { color: var(--danger); }
+.radio-group { display: flex; flex-direction: column; gap: 10px; border: 0; padding: 0; margin: 0; }
+.radio-group label { display: flex; align-items: center; gap: 10px; }
+.settings-card .field { width: 100%; }
+.settings-card p { margin: 0; }

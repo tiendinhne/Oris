@@ -14,12 +14,13 @@ export function AuthProvider({ children }) {
     if (tokens.get()) authApi.me().then(setMe).catch(() => setMe(null))
   }, [])
 
+  const refreshUnread = () => miscApi.unread().then((r) => setUnread(r.count)).catch(() => {})
+
   // Số thông báo chưa đọc, làm mới mỗi 30 giây
   useEffect(() => {
     if (!me) return
-    const load = () => miscApi.unread().then((r) => setUnread(r.count)).catch(() => {})
-    load()
-    const t = setInterval(load, 30000)
+    refreshUnread()
+    const t = setInterval(refreshUnread, 30000)
     return () => clearInterval(t)
   }, [me])
 
@@ -41,5 +42,5 @@ export function AuthProvider({ children }) {
     if (t?.refresh_token) authApi.logout(t.refresh_token).catch(() => {})
   }
 
-  return <Ctx.Provider value={{ me, unread, signIn, signOut, reloadMe }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ me, unread, refreshUnread, signIn, signOut, reloadMe }}>{children}</Ctx.Provider>
 }

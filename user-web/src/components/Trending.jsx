@@ -14,7 +14,7 @@ export default function Trending() {
       <ol>
         {tags.map((t) => (
           <li key={t.hashtag}>
-            <Link to="/">
+            <Link to={`/hashtag/${t.hashtag}`}>
               <span className="rank">{t.rank}</span>
               <span className="col">
                 <strong>#{t.hashtag}</strong>

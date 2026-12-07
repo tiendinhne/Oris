@@ -12,6 +12,8 @@ const paths = {
   comment: <path d="M4 5h16v11H9.5L5 20v-4H4z" />,
   commentOff: <><path d="M4 5h16v11H9.5L5 20v-4H4z" /><path d="M3 3l18 18" /></>,
   image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 17-5-5-9 8" /></>,
+  more: <><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></>,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
   check: <path d="M5 12l5 5 9-10" />,
 }
 
