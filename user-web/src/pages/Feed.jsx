@@ -71,7 +71,7 @@ export default function Feed() {
         </div>
       </form>
       {error && <p role="alert" className="alert-error">{error}</p>}
-      {items.map((it) => <Post key={it.post.id} post={it.post} />)}
+      {items.map((it) => <Post key={it.post.id} post={it.post} feedActions />)}
       {!loading && !error && items.length === 0 && (
         <p className="muted small center">
           {tab === 'following' ? 'Chưa có bài nào. Hãy đăng bài đầu tiên hoặc theo dõi thêm người khác.' : 'Chưa có bài nổi bật.'}

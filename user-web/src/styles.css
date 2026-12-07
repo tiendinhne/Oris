@@ -299,3 +299,6 @@ a.noti:hover, button.noti:hover { background: var(--line-soft); color: var(--ink
 .toast-text:hover { color: #fff; text-decoration: underline; }
 .toast-close { border: 0; background: none; color: #fff; opacity: 0.7; display: flex; }
 .toast-close:hover { opacity: 1; }
+
+/* Bài đã ẩn khỏi bảng tin (có nút Hoàn tác) */
+.post-hidden { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }

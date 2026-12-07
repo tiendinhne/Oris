@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { postApi } from '../api'
+import { feedApi, postApi } from '../api'
 import { useAuth } from '../auth'
 import { timeAgo } from '../time'
 import Avatar from './Avatar'
 import { Heart, Icon } from './Icons'
+import BlockDialog from './BlockDialog'
+import EditPostDialog from './EditPostDialog'
+import LikesDialog from './LikesDialog'
 import ReportDialog from './ReportDialog'
 
 // Cùng quy tắc với HASHTAG_RE của post-service (#\w{1,50}); chỉ link những tag server đã ghi nhận
@@ -21,12 +24,18 @@ function Content({ text, hashtags }) {
 }
 
 // post: PostOut từ Post Service; repostedBy: tên người đăng lại (nếu có)
-export default function Post({ post: initial, repostedBy, linkReplies = true }) {
+// feedActions: chỉ bảng tin mới có "Ẩn bài" / "Ẩn mọi bài của người này"
+export default function Post({ post: initial, repostedBy, linkReplies = true, feedActions = false }) {
   const [p, setP] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [menu, setMenu] = useState(false)
   const [reporting, setReporting] = useState(false)
   const [removed, setRemoved] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [blocking, setBlocking] = useState(false)
+  const [showLikes, setShowLikes] = useState(false)
+  const [hidden, setHidden] = useState(null) // 'post' | 'author': đã ẩn khỏi bảng tin, còn cho hoàn tác
+  const [feedError, setFeedError] = useState('')
   const menuRef = useRef(null)
   const myId = useAuth()?.me?.id // không bọc AuthProvider (test) thì không có menu
   const name = p.author.display_name || 'Người dùng'
@@ -57,7 +66,27 @@ export default function Post({ post: initial, repostedBy, linkReplies = true }) 
     if (!window.confirm('Xóa bài viết này? Hành động không thể hoàn tác.')) return
     try { await postApi.remove(p.id); setRemoved(true) } catch { /* giữ nguyên bài */ }
   }
+  // Ẩn bài / ẩn mọi bài của tác giả khỏi bảng tin; thay bài bằng một dòng có nút Hoàn tác
+  async function hide(kind, on) {
+    setMenu(false)
+    setFeedError('')
+    try {
+      await (kind === 'post' ? feedApi.hide(p.id, on) : feedApi.mute(p.author.id, on))
+      setHidden(on ? kind : null)
+    } catch (err) {
+      setFeedError(err.message)
+    }
+  }
   if (removed) return null
+  if (hidden) {
+    return (
+      <div className="card post-hidden muted small">
+        <span className="grow">{hidden === 'post' ? 'Đã ẩn bài viết này khỏi bảng tin.' : `Đã ẩn mọi bài của @${p.author.username} khỏi bảng tin.`}</span>
+        <button type="button" className="linklike" onClick={() => hide(hidden, false)}>Hoàn tác</button>
+        {feedError && <span role="alert" className="bad">{feedError}</span>}
+      </div>
+    )
+  }
 
   const images = p.media.filter((m) => m.type === 'IMAGE')
   const video = p.media.find((m) => m.type === 'VIDEO')
@@ -82,9 +111,20 @@ export default function Post({ post: initial, repostedBy, linkReplies = true }) 
                 </button>
                 {menu && (
                   <div className="menu" role="menu">
-                    {p.author.id === myId
-                      ? <button type="button" role="menuitem" className="danger" onClick={remove}>Xóa bài viết</button>
-                      : <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); setReporting(true) }}>Báo cáo bài viết</button>}
+                    {p.like_count > 0 && <button type="button" role="menuitem" onClick={() => { setMenu(false); setShowLikes(true) }}>Xem người đã thích</button>}
+                    {p.author.id === myId ? (
+                      <>
+                        <button type="button" role="menuitem" onClick={() => { setMenu(false); setEditing(true) }}>Sửa bài viết</button>
+                        <button type="button" role="menuitem" className="danger" onClick={remove}>Xóa bài viết</button>
+                      </>
+                    ) : (
+                      <>
+                        {feedActions && <button type="button" role="menuitem" onClick={() => hide('post', true)}>Ẩn bài viết này</button>}
+                        {feedActions && p.author.username && <button type="button" role="menuitem" onClick={() => hide('author', true)}>Ẩn mọi bài của @{p.author.username}</button>}
+                        {p.author.username && <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); setBlocking(true) }}>Chặn @{p.author.username}</button>}
+                        <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); setReporting(true) }}>Báo cáo bài viết</button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -117,6 +157,9 @@ export default function Post({ post: initial, repostedBy, linkReplies = true }) 
         </div>
       </div>
       {reporting && <ReportDialog postId={p.id} onClose={() => setReporting(false)} />}
+      {editing && <EditPostDialog post={p} onClose={() => setEditing(false)} onSaved={(u) => { setP(u); setEditing(false) }} />}
+      {showLikes && <LikesDialog postId={p.id} onClose={() => setShowLikes(false)} />}
+      {blocking && <BlockDialog username={p.author.username} onClose={() => setBlocking(false)} onBlocked={() => { setBlocking(false); setRemoved(true) }} />}
     </article>
   )
 }
