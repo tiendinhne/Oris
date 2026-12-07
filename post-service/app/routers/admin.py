@@ -67,8 +67,10 @@ async def _post_items(db: AsyncSession, admin: CurrentUser, posts: list[Post]) -
     return items
 
 
-async def _get_live_post(db: AsyncSession, post_id: uuid.UUID) -> Post:
-    post = await db.get(Post, post_id)
+async def _get_live_post(db: AsyncSession, post_id: uuid.UUID, lock: bool = False) -> Post:
+    # lock=True: khóa dòng bài (FOR UPDATE); hai admin xóa cùng lúc thì người sau thấy deleted_at và nhận 404.
+    # Thứ tự khóa luôn là bài -> nhóm báo cáo để tránh deadlock.
+    post = await db.get(Post, post_id, with_for_update=lock, populate_existing=lock)
     if post is None or post.deleted_at is not None:
         raise api_error(404, "POST_NOT_FOUND", "Không tìm thấy bài viết hoặc bài đã bị xóa")
     return post
@@ -83,7 +85,7 @@ async def _remove_post(db: AsyncSession, admin: CurrentUser, post: Post, reason:
     """BR-AD2-02/03: xóa bài với mọi người, không khôi phục; báo Auth ghi nhật ký + vi phạm."""
     post.deleted_at, post.removed_by, post.removal_reason = _now(), admin.id, reason
     case = await db.scalar(select(ReportCase).where(ReportCase.post_id == post.id,
-                                                    ReportCase.status == CaseStatus.PENDING))
+                                                    ReportCase.status == CaseStatus.PENDING).with_for_update())
     if case:  # báo cáo đang chờ của bài chuyển sang Đã duyệt
         case.status, case.resolved_by, case.resolved_at = CaseStatus.APPROVED, admin.id, _now()
     await db.flush()
@@ -142,7 +144,7 @@ async def get_post(post_id: uuid.UUID, admin: CurrentUser = Depends(require_admi
 @router.delete("/posts/{post_id}", summary="[Admin] Xóa bài viết vi phạm", response_model=ModerationResponse)
 async def delete_post(post_id: uuid.UUID, body: DeletePostRequest, admin: CurrentUser = Depends(require_admin),
                       db: AsyncSession = Depends(get_db)):
-    post = await _get_live_post(db, post_id)
+    post = await _get_live_post(db, post_id, lock=True)
     return await _remove_post(db, admin, post, body.reason, "DELETE_POST", "POST", post.id)
 
 
@@ -213,7 +215,8 @@ async def get_report_case(case_id: uuid.UUID, admin: CurrentUser = Depends(requi
 
 
 async def _pending_case(db: AsyncSession, case_id: uuid.UUID) -> ReportCase:
-    case = await db.get(ReportCase, case_id)
+    # Khóa nhóm báo cáo: duyệt và bỏ qua cùng lúc thì chỉ một bên thắng, bên kia nhận 409.
+    case = await db.get(ReportCase, case_id, with_for_update=True, populate_existing=True)
     if case is None:
         raise api_error(404, "REPORT_CASE_NOT_FOUND", "Không tìm thấy nhóm báo cáo")
     if case.status != CaseStatus.PENDING:
@@ -225,8 +228,10 @@ async def _pending_case(db: AsyncSession, case_id: uuid.UUID) -> ReportCase:
 async def approve_report_case(case_id: uuid.UUID, body: ApproveRequest, admin: CurrentUser = Depends(require_admin),
                               db: AsyncSession = Depends(get_db)):
     """BR-AD3-03: duyệt = xóa nội dung theo BR-AD2, mọi báo cáo chuyển Đã duyệt."""
+    post_id = (await _pending_case(db, case_id)).post_id  # chỉ để lấy post_id; khóa bài rồi kiểm tra lại nhóm
+    await db.rollback()
+    post = await _get_live_post(db, post_id, lock=True)
     case = await _pending_case(db, case_id)
-    post = await _get_live_post(db, case.post_id)
     return await _remove_post(db, admin, post, body.reason, "APPROVE_REPORT", "REPORT_CASE", case.id)
 
 

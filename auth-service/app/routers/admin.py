@@ -135,7 +135,8 @@ async def moderation_event(body: ModerationEvent, admin: CurrentUser = Depends(r
     mod.audit(db, admin.id, body.action, body.target_type, body.target_id, body.reason)
     result = ModerationResult()
     if body.author_id and body.action in (AuditAction.DELETE_POST, AuditAction.APPROVE_REPORT):
-        author = await db.get(User, body.author_id)
+        # Khóa dòng tác giả: nhiều bài bị xóa cùng lúc phải đếm vi phạm tuần tự, không sót lần khóa thứ 3
+        author = await db.get(User, body.author_id, with_for_update=True)
         if author:
             result.violations_90d, result.auto_banned = await mod.record_violation(
                 db, author, body.post_id, body.reason, admin.id)

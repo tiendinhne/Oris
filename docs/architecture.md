@@ -1,0 +1,79 @@
+# Sơ đồ kiến trúc Microservices – Oris
+
+## 1. Tổng quan
+
+```mermaid
+flowchart LR
+    subgraph Client["Trình duyệt"]
+        UW["user-web<br/>React :5174"]
+        AW["admin-web<br/>React :5173"]
+    end
+
+    subgraph Services["Microservices (JWT dùng chung, mỗi service sở hữu dữ liệu riêng)"]
+        AUTH["auth-service<br/>FastAPI :8001<br/>tài khoản, OTP, khóa, nhật ký"]
+        POST["post-service<br/>FastAPI :8002<br/>bài viết, báo cáo, kiểm duyệt"]
+        NOTI["notification-service<br/>NestJS :8003<br/>thông báo"]
+        FEED["feed-service<br/>NestJS :8004<br/>bảng tin"]
+        SEARCH["search-service<br/>FastAPI :8005<br/>tìm kiếm, trending"]
+    end
+
+    subgraph DB["PostgreSQL 16 – mỗi service một database + một user riêng"]
+        D1[("auth_db")]
+        D2[("post_db")]
+        D3[("notification_db")]
+        D4[("feed_db")]
+        D5[("search_db")]
+    end
+
+    UW -- "REST /api/auth|post|feed|..." --> AUTH & POST & NOTI & FEED & SEARCH
+    AW -- "REST /api/auth|post" --> AUTH & POST
+
+    POST == "HTTP đồng bộ: lookup user, ghi vi phạm<br/>(trước khi commit)" ==> AUTH
+    POST -. "sự kiện (X-Internal-Key), không chờ" .-> NOTI
+    POST -. "sự kiện" .-> FEED
+    POST -. "sự kiện" .-> SEARCH
+    AUTH -. "sự kiện UserBanned,..." .-> SEARCH
+    FEED -- "POST /posts/batch" --> POST
+    SEARCH -- "đọc bài" --> POST
+
+    AUTH --- D1
+    POST --- D2
+    NOTI --- D3
+    FEED --- D4
+    SEARCH --- D5
+```
+
+Nét liền đậm: gọi đồng bộ, lỗi thì hủy thao tác. Nét đứt: sự kiện bất đồng bộ, gửi hỏng chỉ ghi log, không làm hỏng thao tác chính.
+
+## 2. Luồng xóa bài vi phạm (transaction + concurrency)
+
+```mermaid
+sequenceDiagram
+    actor Admin
+    participant P as post-service
+    participant A as auth-service
+    participant N as notification / feed / search
+    Admin->>P: DELETE /admin/posts/{id}
+    P->>P: SELECT post FOR UPDATE (hai admin cùng lúc: người sau nhận 404)
+    P->>A: POST /admin/moderation-events (trước khi commit)
+    A->>A: SELECT user FOR UPDATE, ghi nhật ký, đếm vi phạm 90 ngày, đủ 3 thì khóa 7 ngày
+    A-->>P: violations_90d, auto_banned
+    alt Auth lỗi
+        P-->>Admin: 502, rollback post_db
+    else thành công
+        P->>P: commit
+        P-)N: PostDeleted (bất đồng bộ)
+        P-->>Admin: 200
+    end
+```
+
+## 3. Quyết định thiết kế
+
+| Quyết định | Lý do |
+|---|---|
+| Database riêng cho mỗi service, user DB riêng (`db/init`) | Mỗi service sở hữu dữ liệu của mình, không service nào đọc thẳng DB của service khác |
+| Post gọi Auth qua HTTP đồng bộ khi kiểm duyệt | Cần kết quả (số vi phạm, tự khóa) và cần hủy thao tác nếu Auth lỗi để hai bên không lệch dữ liệu |
+| Sự kiện sang Notification/Feed/Search gửi không chờ | Thông báo, bảng tin, chỉ mục chấp nhận trễ; lỗi ở đó không được làm hỏng đăng bài |
+| `SELECT ... FOR UPDATE` + unique constraint | Chống hai admin xử lý trùng và đếm sót vi phạm; chống báo cáo trùng (`uq_reports_reporter_post`) |
+| JWT dùng chung `JWT_SECRET` | Mỗi service tự kiểm tra token, không cần gọi Auth cho mỗi request |
+| Giới hạn hiện tại | Chưa có API Gateway và message broker; sự kiện là HTTP trực tiếp. Có thể thay bằng RabbitMQ và nginx |
