@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common'
+import { EventConsumer } from './consumer'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { ENTITIES } from './entities'
 import { FeedController } from './feed.controller'
@@ -13,6 +14,7 @@ import { FeedController } from './feed.controller'
       synchronize: true,
     }),
   ],
+  providers: [EventConsumer],
   controllers: [FeedController],
 })
 export class AppModule {}

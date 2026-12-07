@@ -20,6 +20,21 @@ services:
       timeout: 5s
       retries: 10
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: oris
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-oris_mq_pass}
+    ports:
+      - "15672:15672"   # giao diện quản lý: http://localhost:15672 (oris / oris_mq_pass)
+    volumes:
+      - mqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 12
+
   auth-service:
     build: ./auth-service
     environment:
@@ -27,6 +42,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://auth_user:${AUTH_DB_PASSWORD}@postgres:5432/auth_db
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      RABBITMQ_URL: amqp://oris:${RABBITMQ_PASSWORD:-oris_mq_pass}@rabbitmq:5672/
       MOCK_OTP: ${MOCK_OTP-1234}          # TẠM THỜI: mọi mã OTP là 1234. Đặt MOCK_OTP= (trống) trong .env để sinh mã thật
       SMTP_HOST: ${SMTP_HOST:-}           # bỏ trống = không gửi mail thật, mã xác minh nằm trong log
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -35,6 +51,8 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     ports:
       - "8001:8000"
@@ -51,8 +69,11 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       AUTH_SERVICE_URL: http://auth-service:8000
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      RABBITMQ_URL: amqp://oris:${RABBITMQ_PASSWORD:-oris_mq_pass}@rabbitmq:5672/
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     ports:
       - "8002:8000"
@@ -67,9 +88,12 @@ services:
       DATABASE_URL: postgres://notification_user:${NOTIFICATION_DB_PASSWORD}@postgres:5432/notification_db
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      RABBITMQ_URL: amqp://oris:${RABBITMQ_PASSWORD:-oris_mq_pass}@rabbitmq:5672/
       TSC_WATCHFILE: DynamicPriorityPolling   # Docker trên Windows không báo sự kiện đổi file
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     ports:
       - "8003:3000"
@@ -83,10 +107,13 @@ services:
       DATABASE_URL: postgres://feed_user:${FEED_DB_PASSWORD}@postgres:5432/feed_db
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      RABBITMQ_URL: amqp://oris:${RABBITMQ_PASSWORD:-oris_mq_pass}@rabbitmq:5672/
       POST_SERVICE_URL: http://post-service:8000
       TSC_WATCHFILE: DynamicPriorityPolling
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     ports:
       - "8004:3000"
@@ -101,9 +128,12 @@ services:
       DATABASE_URL: postgresql+asyncpg://search_user:${SEARCH_DB_PASSWORD}@postgres:5432/search_db
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      RABBITMQ_URL: amqp://oris:${RABBITMQ_PASSWORD:-oris_mq_pass}@rabbitmq:5672/
       POST_SERVICE_URL: http://post-service:8000
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     ports:
       - "8005:8000"
@@ -166,3 +196,4 @@ services:
 
 volumes:
   pgdata:
+  mqdata:

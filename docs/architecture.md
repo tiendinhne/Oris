@@ -19,6 +19,8 @@ flowchart LR
         SEARCH["search-service<br/>FastAPI :8005<br/>tìm kiếm, trending"]
     end
 
+    MQ{{"RabbitMQ<br/>exchange oris.events (topic)<br/>queue: notification.events, feed.events, search.events<br/>dead-letters"}}
+
     subgraph DB["PostgreSQL 16 – mỗi service một database + một user riêng"]
         D1[("auth_db")]
         D2[("post_db")]
@@ -32,10 +34,9 @@ flowchart LR
     GW --> AUTH & POST & NOTI & FEED & SEARCH
 
     POST == "HTTP đồng bộ: lookup user, ghi vi phạm<br/>(trước khi commit)" ==> AUTH
-    POST -. "sự kiện (X-Internal-Key), không chờ" .-> NOTI
-    POST -. "sự kiện" .-> FEED
-    POST -. "sự kiện" .-> SEARCH
-    AUTH -. "sự kiện UserBanned,..." .-> SEARCH
+    POST -. "publish sự kiện" .-> MQ
+    AUTH -. "publish sự kiện" .-> MQ
+    MQ -. "consume" .-> NOTI & FEED & SEARCH
     FEED -- "POST /posts/batch" --> POST
     SEARCH -- "đọc bài" --> POST
 
@@ -46,7 +47,7 @@ flowchart LR
     SEARCH --- D5
 ```
 
-Nét liền đậm: gọi đồng bộ, lỗi thì hủy thao tác. Nét đứt: sự kiện bất đồng bộ, gửi hỏng chỉ ghi log, không làm hỏng thao tác chính.
+Nét liền đậm: gọi đồng bộ, lỗi thì hủy thao tác. Nét đứt: sự kiện bất đồng bộ qua RabbitMQ; broker chết thì chỉ ghi cảnh báo, không làm hỏng thao tác chính.
 
 ## 2. Luồng xóa bài vi phạm (transaction + concurrency)
 
@@ -65,7 +66,7 @@ sequenceDiagram
         P-->>Admin: 502, rollback post_db
     else thành công
         P->>P: commit
-        P-)N: PostDeleted (bất đồng bộ)
+        P-)N: PostDeleted (publish lên RabbitMQ)
         P-->>Admin: 200
     end
 ```
@@ -76,9 +77,9 @@ sequenceDiagram
 |---|---|
 | Database riêng cho mỗi service, user DB riêng (`db/init`) | Mỗi service sở hữu dữ liệu của mình, không service nào đọc thẳng DB của service khác |
 | Post gọi Auth qua HTTP đồng bộ khi kiểm duyệt | Cần kết quả (số vi phạm, tự khóa) và cần hủy thao tác nếu Auth lỗi để hai bên không lệch dữ liệu |
-| Sự kiện sang Notification/Feed/Search gửi không chờ | Thông báo, bảng tin, chỉ mục chấp nhận trễ; lỗi ở đó không được làm hỏng đăng bài |
+| Sự kiện qua RabbitMQ (topic exchange `oris.events`, mỗi consumer một queue bền) | Producer không biết ai nhận, thêm consumer không sửa Post/Auth; consumer chết thì sự kiện nằm chờ trong queue; xử lý lỗi vào `dead-letters`. Giao hàng ít nhất một lần nên bộ đếm có thể lệch 1 khi gửi lại |
 | `SELECT ... FOR UPDATE` + unique constraint | Chống hai admin xử lý trùng và đếm sót vi phạm; chống báo cáo trùng (`uq_reports_reporter_post`) |
 | JWT dùng chung `JWT_SECRET` | Mỗi service tự kiểm tra token, không cần gọi Auth cho mỗi request |
 | API Gateway bằng nginx (`gateway/nginx.conf`) | Một cổng vào, không lộ cổng từng service ra web; gắn `X-Request-ID`, giới hạn tần suất, chặn `/internal/*` từ bên ngoài |
 | Logging/tracing bằng `X-Request-ID` | Gateway gắn ID, mỗi service log `rid=...`, Post chuyển tiếp ID khi gọi Auth: `docker compose logs \| grep rid=<id>` thấy cả chuỗi gọi |
-| Giới hạn hiện tại | Chưa có message broker; sự kiện là HTTP trực tiếp. Có thể thay bằng RabbitMQ |
+| Giới hạn hiện tại | Chưa có outbox: nếu commit xong mà publish thất bại thì sự kiện mất; chưa có idempotency key cho consumer |

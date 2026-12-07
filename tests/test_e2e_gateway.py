@@ -54,3 +54,23 @@ async def test_gateway_blocks_internal_routes(gw):
 async def test_gateway_rate_limit(gw):
     codes = [r.status_code for r in [await gw.get("/api/auth/health") for _ in range(100)]]
     assert 429 in codes  # vượt 20 r/s + burst 40
+
+
+async def test_event_flows_through_rabbitmq_to_search(gw):
+    """Post phát PostCreated lên RabbitMQ; Search nhận bất đồng bộ và chỉ mục bài. Poll tối đa ~10 giây."""
+    import asyncio
+    n = uuid.uuid4().hex[:10]
+    email = f"mq.{n}@example.com"
+    await gw.post("/api/auth/auth/register", json={
+        "email": email, "username": f"mq_{n}", "display_name": "MQ", "password": "Demo1234"})
+    token = (await gw.post("/api/auth/auth/verify-email", json={"email": email, "code": "1234"})).json()["access_token"]
+    h = {"Authorization": f"Bearer {token}"}
+    word = f"zqx{n}"
+    r = await gw.post("/api/post/posts", json={"content": f"Thử RabbitMQ {word}"}, headers=h)
+    assert r.status_code == 201, r.text
+    for _ in range(20):
+        r = await gw.get("/api/search/search/posts", params={"q": word}, headers=h)
+        if r.status_code == 200 and r.json()["items"]:
+            return
+        await asyncio.sleep(0.5)
+    pytest.fail("Search không nhận được sự kiện PostCreated qua RabbitMQ")

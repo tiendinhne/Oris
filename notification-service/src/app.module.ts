@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common'
+import { EventConsumer } from './consumer'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { dataSourceOptions } from './data-source'
 import { EventsController } from './events.controller'
@@ -11,6 +12,7 @@ import { NotificationsController } from './notifications.controller'
     TypeOrmModule.forRoot({ ...dataSourceOptions, migrationsRun: true }),
     TypeOrmModule.forFeature([Notification, NotificationActor, NotificationSetting]),
   ],
+  providers: [EventConsumer],
   controllers: [NotificationsController, EventsController],
 })
 export class AppModule {}
