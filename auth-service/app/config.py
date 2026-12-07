@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
+    web_base_url: str = "http://localhost:5174"  # gốc địa chỉ user-web, để link trong email bấm được
     internal_api_key: str = ""
     rabbitmq_url: str = "amqp://guest:guest@rabbitmq:5672/"
     # TẠM THỜI: có giá trị thì mọi mã OTP đều là mã này (demo khỏi xem log). Bỏ trống = sinh mã 6 số ngẫu nhiên.
