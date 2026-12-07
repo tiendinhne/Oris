@@ -9,7 +9,7 @@ from app.config import settings
 from app.database import engine, get_db
 from app import request_log
 from app.errors import validation_error_handler
-from app.routers import account, admin, auth, users
+from app.routers import account, admin, auth, internal, users
 
 
 @asynccontextmanager
@@ -33,6 +33,7 @@ app.include_router(auth.router)
 app.include_router(account.router)
 app.include_router(users.router)
 app.include_router(admin.router)
+app.include_router(internal.router)
 
 
 @app.get("/health", summary="Kiểm tra trạng thái service", tags=["system"])

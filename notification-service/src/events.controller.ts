@@ -15,6 +15,20 @@ const ACTION: Record<string, string> = {
   REPLY: 'đã trả lời bài viết của bạn', MENTION: 'đã nhắc đến bạn trong một bài viết',
 }
 
+/** Hỏi Auth: `follower` có đang theo dõi `following` không. Auth không trả lời thì coi như có (thà dư một thông báo còn hơn mất). */
+async function followsViaAuth(follower: string, following: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${process.env.AUTH_URL ?? 'http://auth-service:8000'}/internal/follows/check?follower_id=${follower}&following_id=${following}`, {
+      headers: { 'x-internal-key': process.env.INTERNAL_API_KEY ?? '' }, signal: AbortSignal.timeout(3000),
+    })
+    if (!res.ok) throw new Error(`Auth trả ${res.status}`)
+    return Boolean(((await res.json()) as { follows: boolean }).follows)
+  } catch (err) {
+    console.warn('[notification-service] không hỏi được Auth về phạm vi thông báo:', (err as Error).message)
+    return true
+  }
+}
+
 const text = (type: string, name: string | null, n: number) =>
   name === null ? `${n} người ${ACTION[type]}` : n <= 1 ? `${name} ${ACTION[type]}` : `${name} và ${n - 1} người khác ${ACTION[type]}`
 
@@ -33,6 +47,12 @@ export class EventsController {
   @ApiTags('internal') @ApiSecurity('internal') @ApiOperation({ summary: '[Nội bộ] Nhận sự kiện tương tác để tạo / gộp thông báo' })
   async event(@Body() e: EventDto) {
     if (e.recipient_id === e.actor_id) return { status: 'ignored' }
+    // Phạm vi "chỉ từ người tôi theo dõi": hỏi Auth trước khi mở transaction (không giữ giao dịch DB trong lúc chờ HTTP)
+    let filtered = false
+    if (!e.remove && (CONFIGURABLE as readonly string[]).includes(e.type)) {
+      const s = await this.settings.findOneBy({ userId: e.recipient_id, type: e.type })
+      if (s && s.enabled && s.scope === 'FOLLOWING') filtered = !(await followsViaAuth(e.recipient_id, e.actor_id))
+    }
     // Idempotent consumer: event_id ghi cùng transaction với thông báo; RabbitMQ giao lại thì bỏ qua, không tạo trùng
     const result = await this.db.transaction(async (m) => {
       if (e.event_id) {
@@ -40,6 +60,7 @@ export class EventsController {
           'INSERT INTO processed_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id', [e.event_id])
         if (fresh.length === 0) return { status: 'duplicate' }
       }
+      if (filtered) return { status: 'filtered' }
       return this.apply(e, m.getRepository(Notification), m.getRepository(NotificationActor),
         m.getRepository(NotificationSetting))
     })
@@ -57,7 +78,6 @@ export class EventsController {
   private async apply(e: EventDto, notifs: Repository<Notification>, actors: Repository<NotificationActor>,
     settings: Repository<NotificationSetting>) {
     const setting = await settings.findOneBy({ userId: e.recipient_id, type: e.type })
-    // ponytail: mới xét bật/tắt; phạm vi FOLLOWING cần hỏi Auth xem có theo dõi không, thêm khi cần
     if (setting && !setting.enabled) return { status: 'disabled' }
 
     if (!GROUPED.includes(e.type)) {

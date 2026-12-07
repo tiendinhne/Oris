@@ -312,3 +312,18 @@ a.noti:hover, button.noti:hover { background: var(--line-soft); color: var(--ink
 .setting-row select { padding-right: 34px; background-position: right 10px center; }
 .field select:hover, .setting-row select:hover:not(:disabled) { border-color: var(--ink-3); }
 .field select:focus-visible, .setting-row select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
+
+/* Ô soạn bài đầy đủ */
+.composer { display: flex; gap: 12px; align-items: flex-start; padding: 16px; }
+.composer textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--input-border); border-radius: 10px; resize: vertical; font: inherit; }
+.composer-media { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.composer-media li { position: relative; }
+.composer-media img { width: 84px; height: 112px; object-fit: cover; border-radius: 10px; display: block; }
+.composer-video { width: 84px; height: 112px; border-radius: 10px; background: #15171b; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; }
+.composer-remove { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(15, 23, 42, 0.75); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.composer-add { display: flex; gap: 8px; }
+.composer-add input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--input-border); border-radius: 10px; font: inherit; }
+.composer-options { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.composer-options select { height: 36px; padding: 0 30px 0 12px; border: 1px solid var(--input-border); border-radius: 18px; font-size: 13px; }
+.composer-attach { height: 36px; padding: 0 12px; border-radius: 18px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.composer .hint.bad { color: var(--danger); margin: 0; }

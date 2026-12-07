@@ -75,3 +75,21 @@ async def test_event_flows_through_rabbitmq_to_search(gw):
             return
         await asyncio.sleep(0.5)
     pytest.fail("Search không nhận được sự kiện PostCreated qua RabbitMQ")
+
+
+async def test_post_media_only_accepts_http_links(gw):
+    n = uuid.uuid4().hex[:10]
+    email = f"media.{n}@example.com"
+    await gw.post("/api/auth/auth/register", json={
+        "email": email, "username": f"media_{n}", "display_name": "Media", "password": "Demo1234"})
+    token = (await gw.post("/api/auth/auth/verify-email", json={"email": email, "code": "1234"})).json()["access_token"]
+    h = {"Authorization": f"Bearer {token}"}
+    bad = await gw.post("/api/post/posts", headers=h, json={"media": [{"type": "IMAGE", "url": "javascript:alert(1)"}]})
+    assert bad.status_code == 422
+    ok = await gw.post("/api/post/posts", headers=h, json={
+        "content": "Có ảnh", "visibility": "PRIVATE", "reply_permission": "OFF",
+        "media": [{"type": "IMAGE", "url": "https://example.com/a.jpg"}]})
+    assert ok.status_code == 201, ok.text
+    body = ok.json()
+    assert body["media"] == [{"type": "IMAGE", "url": "https://example.com/a.jpg"}]
+    assert body["visibility"] == "PRIVATE" and body["reply_permission"] == "OFF"
