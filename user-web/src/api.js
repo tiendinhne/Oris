@@ -42,12 +42,13 @@ let onSessionEnd = () => {}
 export const setSessionEndHandler = (fn) => { onSessionEnd = fn }
 
 async function raw(path, { method = 'GET', body, token, idempotencyKey } = {}) {
-  const headers = { 'Content-Type': 'application/json' }
+  const form = body instanceof FormData // tải file lên: để trình duyệt tự đặt Content-Type (kèm boundary)
+  const headers = form ? {} : { 'Content-Type': 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   let res
   try {
-    res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined })
+    res = await fetch(path, { method, headers, body: form ? body : body ? JSON.stringify(body) : undefined })
   } catch {
     throw new ApiError(0, { code: 'NETWORK', message: 'Không kết nối được máy chủ' })
   }
@@ -131,6 +132,11 @@ export const postApi = {
   repost: (id, on) => api(`/api/post/posts/${id}/repost`, { method: on ? 'POST' : 'DELETE' }),
   remove: (id) => api(`/api/post/posts/${id}`, { method: 'DELETE' }),
   update: (id, body) => api(`/api/post/posts/${id}`, { method: 'PATCH', body }),
+  upload: (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api('/api/post/media', { method: 'POST', body: form }) // { type, url }
+  },
   likes: (id, p) => api(`/api/post/posts/${id}/likes${qs(p)}`),
   report: (id, body, key) => post(`/api/post/posts/${id}/report`, body, key),
   hashtag: (name, p) => api(`/api/post/hashtags/${encodeURIComponent(name)}/posts${qs(p)}`),

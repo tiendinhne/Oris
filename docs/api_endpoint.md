@@ -169,7 +169,7 @@ Tất cả yêu cầu **Đăng nhập**. Bài đã xóa, bài Riêng tư của n
 
 | Method | Path | Quyền | Tham số | Mô tả | Rule |
 |---|---|---|---|---|---|
-| POST | `/posts` | Đăng nhập | body: `content` (<= 500), `media[]` (<= 4, `{type: IMAGE\|VIDEO, url}`), `visibility` (PUBLIC\|PRIVATE), `reply_permission` (EVERYONE\|OFF) | Đăng bài (201). Cần có nội dung hoặc media: nếu không 422 `EMPTY_POST`. Tự lấy hashtag và mention từ nội dung. `media[].url` chỉ nhận liên kết `http://` hoặc `https://` (ví dụ `javascript:` bị 422); hệ thống chưa lưu file, chỉ lưu liên kết. | BR-PO1-01, BR-PO1-03 |
+| POST | `/posts` | Đăng nhập | body: `content` (<= 500), `media[]` (<= 4, `{type: IMAGE\|VIDEO, url}`), `visibility` (PUBLIC\|PRIVATE), `reply_permission` (EVERYONE\|OFF) | Đăng bài (201). Cần có nội dung hoặc media: nếu không 422 `EMPTY_POST`. Tự lấy hashtag và mention từ nội dung. `media[].url` chỉ nhận liên kết `http://`, `https://` hoặc file đã tải lên qua `POST /media` (ví dụ `javascript:` bị 422). | BR-PO1-01, BR-PO1-03 |
 | GET | `/posts/by-user/{username}` | Đăng nhập | path: `username`; query: `replies` (true/false, mặc định false), `cursor` | Bài (hoặc trả lời nếu `replies=true`) của một người cho trang cá nhân. Bài Riêng tư chỉ chủ bài thấy. | |
 | GET | `/hashtags/{name}/posts` | Đăng nhập | path: `name` (có hoặc không `#`); query: `cursor` | Bài theo hashtag, mới nhất trước. | |
 | POST | `/posts/batch` | Đăng nhập | body: `ids` (<= 50 UUID) | Lấy nội dung nhiều bài một lúc cho Feed/Search; bài xóa, riêng tư, bị chặn thì không có trong kết quả. | |
@@ -178,6 +178,8 @@ Tất cả yêu cầu **Đăng nhập**. Bài đã xóa, bài Riêng tư của n
 | DELETE | `/posts/{post_id}` | Đăng nhập | path: `post_id` | Xóa mềm, chỉ tác giả (204); đóng báo cáo đang chờ của bài. | |
 | POST | `/posts/{post_id}/replies` | Đăng nhập | path: `post_id`; body như `POST /posts` | Trả lời bài (201). Tác giả tắt trả lời: 403 `REPLIES_OFF`. | BR-PO1-04 |
 | GET | `/posts/{post_id}/replies` | Đăng nhập | path: `post_id`; query: `cursor` | Danh sách trả lời của bài. | |
+| POST | `/media` | Đăng nhập | multipart, trường `file` | Tải ảnh (JPEG, PNG, GIF, WebP, tối đa 5 MB) hoặc video (MP4, WebM, tối đa 50 MB) từ máy lên. Loại file đoán theo nội dung, không tin đuôi tên: không đúng loại 415 `UNSUPPORTED_MEDIA`, quá lớn 413 `MEDIA_TOO_LARGE`. Trả 201 `{type: IMAGE\|VIDEO, url}`, đưa `{type, url}` vào `media[]` khi đăng bài. File lưu trong volume Docker `uploads`. | |
+| GET | `/media/{name}` | Công khai | path: `name` (UUID + đuôi) | Xem file đã tải lên (thẻ `<img>`/`<video>` không gửi được token nên đường này công khai, tên khó đoán). Tên không hợp lệ hoặc không có file: 404 `MEDIA_NOT_FOUND`. | |
 | POST | `/posts/{post_id}/like` | Đăng nhập | path: `post_id` | Thích bài, gọi lặp không lệch số đếm. Trả bài sau khi cập nhật. | |
 | DELETE | `/posts/{post_id}/like` | Đăng nhập | path: `post_id` | Bỏ thích. Trả bài sau khi cập nhật. | |
 | POST | `/posts/{post_id}/repost` | Đăng nhập | path: `post_id` | Đăng lại bài. Trả bài sau khi cập nhật. | |

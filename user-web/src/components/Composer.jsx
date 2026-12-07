@@ -4,32 +4,71 @@ import Avatar from './Avatar'
 import { Icon } from './Icons'
 
 const MAX_MEDIA = 4 // khớp giới hạn của post-service
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+const VIDEO_TYPES = ['video/mp4', 'video/webm']
+const MAX_IMAGE = 5 * 1024 * 1024 // khớp giới hạn upload của post-service
+const MAX_VIDEO = 50 * 1024 * 1024
 const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv)(\?.*)?$/i
 const HTTP_URL = /^https?:\/\/\S+$/i
 
-// Ô soạn bài: chữ, tối đa 4 ảnh / 1 video (dán liên kết), ai xem được, ai trả lời được
+// Ô soạn bài: chữ, tối đa 4 ảnh / 1 video (chọn file từ máy hoặc dán liên kết), ai xem được, ai trả lời được
 export default function Composer({ me, onCreated }) {
   const [text, setText] = useState('')
   const [media, setMedia] = useState([]) // [{ type, url }]
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(false) // đang mở ô dán liên kết
   const [url, setUrl] = useState('')
   const [mediaError, setMediaError] = useState('')
+  const [uploading, setUploading] = useState(false)
   const [visibility, setVisibility] = useState('PUBLIC')
   const [replyPermission, setReplyPermission] = useState('EVERYONE')
   const [posting, setPosting] = useState(false)
   const [error, setError] = useState('')
+  const fileInput = useRef(null)
   const keys = useRef(idempotencyKeys()).current // lỗi mạng rồi bấm Đăng lại thì không thành hai bài
+
+  // Kiểm tra giới hạn chung của ảnh / video, dùng cho cả file từ máy lẫn liên kết; trả thông báo lỗi hoặc ''
+  function problem(list, item) {
+    if (list.length >= MAX_MEDIA) return `Tối đa ${MAX_MEDIA} ảnh / video`
+    if (list.some((m) => m.url === item.url)) return 'Liên kết này đã được thêm'
+    if (item.type === 'VIDEO' && list.some((m) => m.type === 'VIDEO')) return 'Mỗi bài chỉ đăng được một video'
+    return ''
+  }
 
   function addMedia() {
     const value = url.trim()
-    const type = VIDEO_EXT.test(value) ? 'VIDEO' : 'IMAGE'
     if (!HTTP_URL.test(value)) return setMediaError('Liên kết phải bắt đầu bằng http:// hoặc https://')
-    if (media.length >= MAX_MEDIA) return setMediaError(`Tối đa ${MAX_MEDIA} ảnh / video`)
-    if (media.some((m) => m.url === value)) return setMediaError('Liên kết này đã được thêm')
-    if (type === 'VIDEO' && media.some((m) => m.type === 'VIDEO')) return setMediaError('Mỗi bài chỉ đăng được một video')
-    setMedia([...media, { type, url: value }])
+    const item = { type: VIDEO_EXT.test(value) ? 'VIDEO' : 'IMAGE', url: value }
+    const bad = problem(media, item)
+    if (bad) return setMediaError(bad)
+    setMedia([...media, item])
     setUrl('')
     setMediaError('')
+  }
+
+  async function pickFiles(e) {
+    const files = [...e.target.files]
+    e.target.value = '' // cho phép chọn lại đúng file vừa chọn
+    if (files.length === 0) return
+    setMediaError('')
+    setUploading(true)
+    let list = media
+    for (const file of files) {
+      const isVideo = VIDEO_TYPES.includes(file.type)
+      if (!isVideo && !IMAGE_TYPES.includes(file.type)) { setMediaError(`"${file.name}" không phải ảnh (JPEG, PNG, GIF, WebP) hay video (MP4, WebM)`); continue }
+      if (file.size > (isVideo ? MAX_VIDEO : MAX_IMAGE)) { setMediaError(`"${file.name}" quá lớn (ảnh tối đa 5 MB, video tối đa 50 MB)`); continue }
+      const early = problem(list, { type: isVideo ? 'VIDEO' : 'IMAGE', url: '' })
+      if (early) { setMediaError(early); break }
+      try {
+        const item = await postApi.upload(file)
+        const bad = problem(list, item)
+        if (bad) { setMediaError(bad); continue }
+        list = [...list, item]
+        setMedia(list)
+      } catch (err) {
+        setMediaError(err.message)
+      }
+    }
+    setUploading(false)
   }
 
   async function publish(e) {
@@ -70,6 +109,7 @@ export default function Composer({ me, onCreated }) {
             ))}
           </ul>
         )}
+        {uploading && <p role="status" className="muted small">Đang tải lên…</p>}
 
         {adding && (
           <div className="composer-add">
@@ -83,18 +123,20 @@ export default function Composer({ me, onCreated }) {
         {mediaError && <p role="alert" className="hint bad">{mediaError}</p>}
 
         <div className="composer-options">
-          <button type="button" className="btn btn-outline composer-attach" aria-expanded={adding}
-            disabled={media.length >= MAX_MEDIA} onClick={() => setAdding((v) => !v)}>
+          <input ref={fileInput} type="file" className="sr-only" tabIndex={-1} aria-label="Chọn ảnh hoặc video từ máy" multiple
+            accept={[...IMAGE_TYPES, ...VIDEO_TYPES].join(',')} onChange={pickFiles} />
+          <button type="button" className="btn btn-outline composer-attach" disabled={media.length >= MAX_MEDIA || uploading}
+            onClick={() => fileInput.current.click()}>
             <Icon name="image" size={18} />Ảnh / video
           </button>
-          <label className="sr-only" htmlFor="compose-vis">Ai xem được</label>
-          <select id="compose-vis" value={visibility} onChange={(e) => setVisibility(e.target.value)}>
-            <option value="PUBLIC">Mọi người xem được</option>
+          <button type="button" className="linklike small" aria-expanded={adding} disabled={media.length >= MAX_MEDIA}
+            onClick={() => setAdding((v) => !v)}>Dán liên kết</button>
+          <select aria-label="Ai xem được" value={visibility} onChange={(e) => setVisibility(e.target.value)}>
+            <option value="PUBLIC">Công khai</option>
             <option value="PRIVATE">Chỉ mình tôi</option>
           </select>
-          <label className="sr-only" htmlFor="compose-reply">Ai trả lời được</label>
-          <select id="compose-reply" value={replyPermission} onChange={(e) => setReplyPermission(e.target.value)}>
-            <option value="EVERYONE">Mọi người trả lời được</option>
+          <select aria-label="Ai trả lời được" value={replyPermission} onChange={(e) => setReplyPermission(e.target.value)}>
+            <option value="EVERYONE">Ai cũng trả lời</option>
             <option value="OFF">Tắt trả lời</option>
           </select>
         </div>
@@ -102,7 +144,7 @@ export default function Composer({ me, onCreated }) {
         {error && <p role="alert" className="alert-error">{error}</p>}
         <div className="reply-form-foot">
           <span className="muted small">{text.length}/500</span>
-          <button type="submit" className="btn btn-primary" disabled={(!text.trim() && media.length === 0) || posting}>Đăng</button>
+          <button type="submit" className="btn btn-primary" disabled={(!text.trim() && media.length === 0) || posting || uploading}>Đăng</button>
         </div>
       </div>
     </form>

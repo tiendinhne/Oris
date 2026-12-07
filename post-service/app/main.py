@@ -9,7 +9,7 @@ from app.config import settings
 from app.database import engine, get_db
 from app import request_log
 from app.errors import validation_error_handler
-from app.routers import admin, posts
+from app.routers import admin, media, posts
 
 
 @asynccontextmanager
@@ -28,6 +28,7 @@ app = FastAPI(title="Post & Interaction Service", openapi_tags=TAGS, lifespan=li
 app.add_exception_handler(RequestValidationError, validation_error_handler)
 request_log.install(app, settings.service_name)
 app.include_router(posts.router)
+app.include_router(media.router)
 app.include_router(admin.router)
 
 
