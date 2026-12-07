@@ -13,19 +13,27 @@ PW = "Demo1234"
 USERS = [("mai", "Nguyễn Thị Mai", "Thích cà phê và sách cũ ☕"), ("minh", "Trần Quang Minh", "Dev, mê chạy bộ buổi sáng"),
          ("lan", "Lê Ngọc Lan", "Ảnh phố và những chuyến đi"), ("hung", "Phạm Văn Hùng", "Bóng đá, bóng đá và bóng đá"),
          ("thu", "Võ Anh Thu", "Nấu ăn cuối tuần"), ("khoa", "Đặng Đăng Khoa", "Sinh viên CNTT, đang học microservices")]
+def img(name, n=1):  # ảnh ngẫu nhiên nhưng cố định theo tên (picsum.photos, cần Internet khi xem)
+    return [{"type": "IMAGE", "url": f"https://picsum.photos/seed/{name}{i}/600/800"} for i in range(n)]
+
+
+VIDEOS = ["https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+          "https://www.w3schools.com/html/mov_bbb.mp4"]
+vid = lambda i: [{"type": "VIDEO", "url": VIDEOS[i]}]  # noqa: E731
+# (nội dung, media)
 POSTS = [
-    "Buổi sáng uống cà phê muối ở Sài Gòn thật dễ chịu #caphe #saigon",
-    "Vừa đọc xong 'Nhà giả kim', mỗi lần đọc lại thấy một ý mới #docsach",
-    "Sáng nay chạy 5km quanh hồ, trời mát lắm #chaybo #suckhoe",
-    "Cuối tuần này ai đi chợ Bến Thành ăn ốc không? #saigon #amthuc",
-    "Học xong bài RabbitMQ, event-driven hay hơn mình nghĩ #microservices #hoclaptrinh",
-    "Thử làm bánh flan lần đầu, hơi cháy nhưng vẫn ngon #nauan #amthuc",
-    "Trận tối qua hay quá, không ngủ nổi #bongda",
-    "Chụp được góc phố nhỏ ở Đà Lạt lúc sương sớm #dalat #dulich",
-    "Docker Compose chạy một lệnh là lên cả hệ thống, thích thật #microservices #docker",
-    "Mưa Sài Gòn chiều nay, ngồi quán cà phê nghe nhạc #caphe #saigon",
-    "Mẹo nhỏ: viết test concurrency sớm đỡ khổ về sau #hoclaptrinh #testing",
-    "Kế hoạch cuối tuần: đọc sách và nấu một nồi phở #docsach #nauan",
+    ("Buổi sáng uống cà phê muối ở Sài Gòn thật dễ chịu #caphe #saigon", img("caphe")),
+    ("Vừa đọc xong 'Nhà giả kim', mỗi lần đọc lại thấy một ý mới #docsach", img("sach", 2)),
+    ("Sáng nay chạy 5km quanh hồ, trời mát lắm #chaybo #suckhoe", vid(0)),
+    ("Cuối tuần này ai đi chợ Bến Thành ăn ốc không? #saigon #amthuc", img("benthanh", 2)),
+    ("Học xong bài RabbitMQ, event-driven hay hơn mình nghĩ #microservices #hoclaptrinh", []),
+    ("Thử làm bánh flan lần đầu, hơi cháy nhưng vẫn ngon #nauan #amthuc", img("flan", 3)),
+    ("Trận tối qua hay quá, không ngủ nổi #bongda", vid(1)),
+    ("Chụp được góc phố nhỏ ở Đà Lạt lúc sương sớm #dalat #dulich", img("dalat", 4)),
+    ("Docker Compose chạy một lệnh là lên cả hệ thống, thích thật #microservices #docker", []),
+    ("Mưa Sài Gòn chiều nay, ngồi quán cà phê nghe nhạc #caphe #saigon", img("mua")),
+    ("Mẹo nhỏ: viết test concurrency sớm đỡ khổ về sau #hoclaptrinh #testing", []),
+    ("Kế hoạch cuối tuần: đọc sách và nấu một nồi phở #docsach #nauan", img("pho", 2)),
 ]
 REPLIES = ["Đồng ý luôn!", "Cho mình xin địa chỉ với", "Hay quá bạn ơi", "Mình cũng thế 😄", "Cảm ơn bạn đã chia sẻ"]
 random.seed(7)
@@ -58,9 +66,9 @@ for u in names:
 
 # Bài viết: chia đều cho mọi người
 posts = []
-for i, text in enumerate(POSTS):
+for i, (text, media) in enumerate(POSTS):
     author = names[i % len(names)]
-    r = call("POST", "/api/post/posts", tokens[author], json={"content": text})
+    r = call("POST", "/api/post/posts", tokens[author], json={"content": text, "media": media})
     if r.status_code == 201:
         posts.append((r.json()["id"], author))
 
