@@ -10,6 +10,8 @@ jobs:
         with: { node-version: 20 }
       - run: npm ci && npm test
         working-directory: user-web
+      - run: npm ci && npm test
+        working-directory: admin-web
 
   integration:
     runs-on: ubuntu-latest
