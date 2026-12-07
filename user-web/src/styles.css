@@ -302,3 +302,13 @@ a.noti:hover, button.noti:hover { background: var(--line-soft); color: var(--ink
 
 /* Bài đã ẩn khỏi bảng tin (có nút Hoàn tác) */
 .post-hidden { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
+
+/* Ô chọn (select) trong biểu mẫu: cùng kiểu với ô nhập, có mũi tên riêng */
+.field select, .setting-row select {
+  appearance: none; -webkit-appearance: none; cursor: pointer; color: var(--ink); font: inherit;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;
+}
+.field select { height: 48px; padding: 0 40px 0 14px; border: 1px solid var(--input-border); border-radius: 10px; }
+.setting-row select { padding-right: 34px; background-position: right 10px center; }
+.field select:hover, .setting-row select:hover:not(:disabled) { border-color: var(--ink-3); }
+.field select:focus-visible, .setting-row select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
