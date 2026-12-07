@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { authApi, fieldErrors } from '../api'
 import AuthSplit from '../components/AuthSplit'
+import PasswordInput from '../components/PasswordInput'
 
 export default function ResetPassword() {
   const [params] = useSearchParams()
@@ -32,10 +33,10 @@ export default function ResetPassword() {
       ) : (
         <form onSubmit={submit} noValidate>
           <div className="field"><label htmlFor="password">Mật khẩu mới</label>
-            <input id="password" name="password" type="password" autoComplete="new-password" />
+            <PasswordInput id="password" name="password" autoComplete="new-password" />
             <span className="hint">Ít nhất 8 ký tự, có chữ và số.</span></div>
           <div className="field"><label htmlFor="confirm">Nhập lại mật khẩu</label>
-            <input id="confirm" name="confirm" type="password" autoComplete="new-password" /></div>
+            <PasswordInput id="confirm" name="confirm" autoComplete="new-password" /></div>
           {error && <p role="alert" className="alert-error">{error}</p>}
           <button type="submit" className="btn btn-primary btn-xl" disabled={busy}>{busy ? 'Đang lưu…' : 'Đặt lại mật khẩu'}</button>
         </form>

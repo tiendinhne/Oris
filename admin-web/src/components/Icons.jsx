@@ -28,3 +28,10 @@ export const SunIcon = () => (
 export const MoonIcon = () => (
   <svg {...base}><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" /></svg>
 )
+
+export const EyeIcon = () => (
+  <svg {...base}><><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12" /><circle cx="12" cy="12" r="3" /></></svg>
+)
+export const EyeOffIcon = () => (
+  <svg {...base}><><path d="M3 3l18 18" /><path d="M10.6 6.2A9.6 9.6 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.5 7.6A16.5 16.5 0 0 0 2 12s3.5 6 10 6a9.5 9.5 0 0 0 3.9-.8" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></></svg>
+)

@@ -158,7 +158,7 @@ async def forgot_password(body: EmailRequest, db: AsyncSession = Depends(get_db)
     raw = secrets.token_urlsafe(32)
     db.add(PasswordResetToken(user_id=user.id, token_hash=_sha(raw), expires_at=_now() + RESET_TTL))
     send_email(user.email, "Đặt lại mật khẩu Oris",
-               f"Mở liên kết /reset-password?token={raw} (hiệu lực 15 phút, dùng một lần).")
+               f"Mở liên kết {settings.web_base_url}/reset-password?token={raw} (hiệu lực 15 phút, dùng một lần).")
     await db.commit()
 
 

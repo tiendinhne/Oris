@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { authApi } from '../api'
 import AuthSplit from '../components/AuthSplit'
 import { useAuth } from '../auth'
+import PasswordInput from '../components/PasswordInput'
 
 const fmt = (iso) => new Date(iso).toLocaleString('vi-VN')
 
@@ -47,7 +48,7 @@ export default function Login() {
         </div>
         <div className="field">
           <div className="field-row"><label htmlFor="password">Mật khẩu</label><Link to="/forgot-password">Quên mật khẩu?</Link></div>
-          <input id="password" name="password" type="password" autoComplete="current-password"
+          <PasswordInput id="password" name="password" autoComplete="current-password"
             aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} />
         </div>
         {error && <p id="login-error" role="alert" className="alert-error">{error}</p>}

@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import PageHead from '../components/PageHead'
 import Shell from '../components/Shell'
 import UserRow from '../components/UserRow'
+import PasswordInput from '../components/PasswordInput'
 
 export default function Settings() {
   const { signOut } = useAuth()
@@ -67,9 +68,9 @@ export default function Settings() {
       <form className="card settings-card" onSubmit={changePassword}>
         <h2>Đổi mật khẩu</h2>
         <div className="field"><label htmlFor="old-pw">Mật khẩu hiện tại</label>
-          <input id="old-pw" type="password" autoComplete="current-password" value={pw.old} onChange={(e) => setPw({ ...pw, old: e.target.value })} /></div>
+          <PasswordInput id="old-pw" autoComplete="current-password" value={pw.old} onChange={(e) => setPw({ ...pw, old: e.target.value })} /></div>
         <div className="field"><label htmlFor="new-pw">Mật khẩu mới</label>
-          <input id="new-pw" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
+          <PasswordInput id="new-pw" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
           <span className="hint">Ít nhất 8 ký tự, có chữ và số.</span></div>
         {pwMsg && <p role="alert" className={pwMsg.ok ? 'hint ok' : 'alert-error'}>{pwMsg.text}</p>}
         <button type="submit" className="btn btn-primary" disabled={!pw.old || !pw.next}>Đổi mật khẩu</button>
@@ -83,7 +84,7 @@ export default function Settings() {
         ) : (
           <form onSubmit={deactivate}>
             <div className="field"><label htmlFor="del-pw">Nhập mật khẩu để xác nhận</label>
-              <input id="del-pw" type="password" autoComplete="current-password" value={delPw} onChange={(e) => setDelPw(e.target.value)} autoFocus /></div>
+              <PasswordInput id="del-pw" autoComplete="current-password" value={delPw} onChange={(e) => setDelPw(e.target.value)} autoFocus /></div>
             {delError && <p role="alert" className="alert-error">{delError}</p>}
             <div className="dialog-actions">
               <button type="button" className="btn btn-outline" onClick={() => setConfirmDel(false)}>Hủy</button>

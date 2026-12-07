@@ -30,7 +30,8 @@ def _smtp_send(to: str, subject: str, body: str) -> None:
 
 def send_email(to: str, subject: str, body: str) -> None:
     """Có cấu hình SMTP thì gửi thật (chạy nền, không chặn request); không thì chỉ ghi log để lấy mã khi phát triển."""
-    if not settings.smtp_host:
+    # example.com/.org/.net là tên miền dành riêng (RFC 2606), dùng cho test và dữ liệu mẫu: gửi thật chỉ tạo thư bị trả về
+    if not settings.smtp_host or to.rsplit("@", 1)[-1].lower() in ("example.com", "example.org", "example.net"):
         log.info("[EMAIL -> %s] %s | %s", to, subject, body)
         return
     log.info("[EMAIL -> %s] %s (đã gửi qua SMTP)", to, subject)

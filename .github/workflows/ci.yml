@@ -10,6 +10,8 @@ jobs:
         with: { node-version: 20 }
       - run: npm ci && npm test
         working-directory: user-web
+      - run: npm ci && npm test
+        working-directory: admin-web
 
   integration:
     runs-on: ubuntu-latest
@@ -26,6 +28,14 @@ jobs:
             sleep 3
           done
       - run: pip install -r tests/requirements.txt
-      - run: pytest -v
+      - name: pytest
+        shell: bash
+        run: |
+          set -o pipefail
+          pytest -v --tb=short -rf 2>&1 | tee pytest.out || {
+            # Đưa dòng lỗi lên annotation để đọc được mà không cần quyền xem log
+            grep -E '^(FAILED|ERROR)|^E  ' pytest.out | head -20 | while read -r l; do echo "::error::$l"; done
+            exit 1
+          }
       - if: failure()
         run: docker compose logs --tail=100

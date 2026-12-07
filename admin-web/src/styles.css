@@ -149,7 +149,7 @@ button, select, label.choice, a { cursor: pointer; }
 .field.grow { flex-grow: 1; min-width: 240px; max-width: 440px; }
 .field.narrow { max-width: 420px; }
 .field label, legend { font-size: 13px; font-weight: 500; color: var(--ink-2); }
-input[type='search'], input[type='email'], input[type='password'], select, textarea {
+input[type='search'], input[type='email'], input[type='password'], .pw-field input, select, textarea {
   height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface);
   transition: border-color var(--ease), box-shadow var(--ease);
 }
@@ -276,3 +276,9 @@ td.empty { text-align: center; color: var(--ink-3); padding: 44px 16px; }
 .login-card h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.03em; }
 .login-card .lead { margin-top: -12px; color: var(--ink-3); }
 .login-card .check { padding: 0; }
+
+/* Ô mật khẩu có nút Hiện / Ẩn */
+.pw-field { position: relative; display: flex; }
+.pw-field input { width: 100%; padding-right: 42px; }
+.pw-toggle { position: absolute; top: 0; right: 0; height: 100%; width: 42px; display: flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--ink-3); border-radius: 0 10px 10px 0; cursor: pointer; }
+.pw-toggle:hover { color: var(--ink); }
