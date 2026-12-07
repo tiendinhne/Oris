@@ -9,7 +9,7 @@ export default function PasswordInput(props) {
       <input {...props} type={show ? 'text' : 'password'} />
       <button type="button" className="pw-toggle" aria-label={show ? 'Ẩn' : 'Hiện'} aria-pressed={show} title={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
         onClick={() => setShow((v) => !v)}>
-        <Icon name={show ? 'eyeOff' : 'eye'} size={18} />
+        <Icon name={show ? 'eye' : 'eyeOff'} size={18} />
       </button>
     </span>
   )
