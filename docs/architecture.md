@@ -9,6 +9,8 @@ flowchart LR
         AW["admin-web<br/>React :5173"]
     end
 
+    GW["API Gateway (nginx) :8080<br/>định tuyến /api/&lt;service&gt;, X-Request-ID,<br/>giới hạn 20 req/s, chặn /internal"]
+
     subgraph Services["Microservices (JWT dùng chung, mỗi service sở hữu dữ liệu riêng)"]
         AUTH["auth-service<br/>FastAPI :8001<br/>tài khoản, OTP, khóa, nhật ký"]
         POST["post-service<br/>FastAPI :8002<br/>bài viết, báo cáo, kiểm duyệt"]
@@ -25,8 +27,9 @@ flowchart LR
         D5[("search_db")]
     end
 
-    UW -- "REST /api/auth|post|feed|..." --> AUTH & POST & NOTI & FEED & SEARCH
-    AW -- "REST /api/auth|post" --> AUTH & POST
+    UW -- "REST /api/&lt;service&gt;/..." --> GW
+    AW -- "REST /api/auth|post" --> GW
+    GW --> AUTH & POST & NOTI & FEED & SEARCH
 
     POST == "HTTP đồng bộ: lookup user, ghi vi phạm<br/>(trước khi commit)" ==> AUTH
     POST -. "sự kiện (X-Internal-Key), không chờ" .-> NOTI
@@ -76,4 +79,6 @@ sequenceDiagram
 | Sự kiện sang Notification/Feed/Search gửi không chờ | Thông báo, bảng tin, chỉ mục chấp nhận trễ; lỗi ở đó không được làm hỏng đăng bài |
 | `SELECT ... FOR UPDATE` + unique constraint | Chống hai admin xử lý trùng và đếm sót vi phạm; chống báo cáo trùng (`uq_reports_reporter_post`) |
 | JWT dùng chung `JWT_SECRET` | Mỗi service tự kiểm tra token, không cần gọi Auth cho mỗi request |
-| Giới hạn hiện tại | Chưa có API Gateway và message broker; sự kiện là HTTP trực tiếp. Có thể thay bằng RabbitMQ và nginx |
+| API Gateway bằng nginx (`gateway/nginx.conf`) | Một cổng vào, không lộ cổng từng service ra web; gắn `X-Request-ID`, giới hạn tần suất, chặn `/internal/*` từ bên ngoài |
+| Logging/tracing bằng `X-Request-ID` | Gateway gắn ID, mỗi service log `rid=...`, Post chuyển tiếp ID khi gọi Auth: `docker compose logs \| grep rid=<id>` thấy cả chuỗi gọi |
+| Giới hạn hiện tại | Chưa có message broker; sự kiện là HTTP trực tiếp. Có thể thay bằng RabbitMQ |

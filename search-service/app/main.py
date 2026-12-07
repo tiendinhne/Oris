@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import engine, get_db
+from app import request_log
 from app.errors import validation_error_handler
 from app.routers import events, search
 
@@ -25,6 +26,7 @@ TAGS = [
 
 app = FastAPI(title="Search & Trending Service", openapi_tags=TAGS, lifespan=lifespan)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
+request_log.install(app, settings.service_name)
 app.include_router(search.router)
 app.include_router(events.router)
 

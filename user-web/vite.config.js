@@ -4,7 +4,9 @@ import react from '@vitejs/plugin-react'
 // Trình duyệt chỉ gọi /api/<service>/...; Vite chuyển tiếp sang từng service nên không cần CORS.
 // Khi có API Gateway thì trỏ tất cả về Gateway.
 const url = (name, port) => process.env[`${name}_URL`] || `http://localhost:${port}`
-const route = (name, port) => ({
+// GATEWAY_URL có giá trị: mọi /api/<service>/... đi qua API Gateway (nginx), Gateway tự bỏ tiền tố
+const GW = process.env.GATEWAY_URL
+const route = (name, port) => GW ? { target: GW, changeOrigin: true } : ({
   target: url(name, port), changeOrigin: true, rewrite: (p) => p.replace(new RegExp(`^/api/${name.toLowerCase()}`), ''),
 })
 

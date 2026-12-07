@@ -5,7 +5,7 @@ và hai giao diện React: quản trị (5173), người dùng (5174).
 
 **Mở trang quản trị:** http://localhost:5173 → đăng nhập `admin@example.com` / `Admin@1234` (admin tự được tạo khi Auth khởi động).
 
-Sơ đồ kiến trúc: [docs/architecture.md](docs/architecture.md).
+Sơ đồ kiến trúc: [docs/architecture.md](docs/architecture.md). API Gateway: `http://localhost:8080/api/<auth|post|feed|notification|search>/...`; theo dõi một request: `docker compose logs | grep rid=<X-Request-ID>`.
 
 ## Chạy
 

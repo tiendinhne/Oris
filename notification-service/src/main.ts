@@ -1,4 +1,5 @@
 import 'reflect-metadata'
+import { randomUUID } from 'crypto'
 import { NestFactory } from '@nestjs/core'
 import { ValidationPipe } from '@nestjs/common'
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger'
@@ -9,6 +10,14 @@ async function bootstrap() {
   for (const k of ['DATABASE_URL', 'JWT_SECRET']) if (!process.env[k]) throw new Error(`Thiếu biến môi trường ${k}`)
   const app = await NestFactory.create(AppModule)
   app.useGlobalFilters(new ErrorFilter())
+  // Log mỗi request kèm X-Request-ID do Gateway gắn (cùng định dạng với các service Python)
+  app.use((req: any, res: any, next: any) => {
+    const rid = req.headers['x-request-id'] || randomUUID().replace(/-/g, '')
+    const start = Date.now()
+    res.setHeader('X-Request-ID', rid)
+    res.on('finish', () => console.log(`[notification-service] rid=${rid} ${req.method} ${req.path} -> ${res.statusCode} ${Date.now() - start}ms`))
+    next()
+  })
   app.useGlobalPipes(new ValidationPipe({
     whitelist: true,
     // Lỗi dữ liệu trả 422 kèm danh sách trường lỗi, giống Auth/Post

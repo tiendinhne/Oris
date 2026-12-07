@@ -8,13 +8,14 @@ import httpx
 
 from app.config import settings
 from app.errors import api_error
+from app.request_log import request_id
 from app.security import CurrentUser
 
 
 async def _call(method: str, path: str, admin: CurrentUser, json=None):
     try:
         async with httpx.AsyncClient(base_url=settings.auth_service_url, timeout=5) as client:
-            resp = await client.request(method, path, json=json, headers={"Authorization": f"Bearer {admin.token}"})
+            resp = await client.request(method, path, json=json, headers={"Authorization": f"Bearer {admin.token}", "X-Request-ID": request_id.get()})
     except httpx.HTTPError:
         raise api_error(502, "AUTH_SERVICE_UNAVAILABLE", "Không kết nối được Auth Service")
     if resp.status_code >= 400:
