@@ -5,6 +5,7 @@ import { dataSourceOptions } from './data-source'
 import { EventsController } from './events.controller'
 import { Notification, NotificationActor, NotificationSetting } from './notification.entity'
 import { NotificationsController } from './notifications.controller'
+import { StreamHub } from './stream.hub'
 
 @Module({
   imports: [
@@ -12,7 +13,7 @@ import { NotificationsController } from './notifications.controller'
     TypeOrmModule.forRoot({ ...dataSourceOptions, migrationsRun: true }),
     TypeOrmModule.forFeature([Notification, NotificationActor, NotificationSetting]),
   ],
-  providers: [EventConsumer, EventsController], // controller cũng khai báo ở đây để consumer gọi được hàm xử lý,
+  providers: [EventConsumer, EventsController, StreamHub], // controller cũng khai báo ở đây để consumer gọi được hàm xử lý,
   controllers: [NotificationsController, EventsController],
 })
 export class AppModule {}

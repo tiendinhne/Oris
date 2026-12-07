@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res, UseGuards } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiSecurity, ApiTags } from '@nestjs/swagger'
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm'
 import { DataSource, IsNull, Repository } from 'typeorm'
@@ -7,12 +7,14 @@ import { decodeCursor, encodeCursor } from './cursor'
 import { CreateNotificationDto } from './dto'
 import { apiError, validationError } from './errors'
 import { Notification } from './notification.entity'
+import { StreamHub } from './stream.hub'
 
 @Controller()
 export class NotificationsController {
   constructor(
     @InjectRepository(Notification) private repo: Repository<Notification>,
     @InjectDataSource() private db: DataSource,
+    private hub: StreamHub,
   ) {}
 
   @Get('health')
@@ -27,7 +29,23 @@ export class NotificationsController {
   @UseGuards(InternalGuard)
   @ApiTags('internal') @ApiSecurity('internal') @ApiOperation({ summary: '[Nội bộ] Tạo thông báo hệ thống cho một người dùng' })
   async create(@Body() dto: CreateNotificationDto) {
-    return this.repo.save(this.repo.create({ userId: dto.user_id, message: dto.message, kind: dto.kind ?? 'SYSTEM' }))
+    const saved = await this.repo.save(this.repo.create({ userId: dto.user_id, message: dto.message, kind: dto.kind ?? 'SYSTEM' }))
+    const unread = await this.repo.count({ where: { userId: dto.user_id, readAt: IsNull() } })
+    this.hub.push(dto.user_id, 'notification', { kind: saved.kind, message: saved.message, post_id: null, unread })
+    return saved
+  }
+
+  /** Luồng thông báo thời gian thực (Server-Sent Events): giữ kết nối mở, có thông báo mới thì đẩy xuống ngay. */
+  @Get('notifications/stream')
+  @UseGuards(JwtGuard)
+  @ApiTags('notifications') @ApiBearerAuth() @ApiOperation({ summary: 'Luồng thông báo thời gian thực (SSE, event: notification)' })
+  stream(@Req() req: { user: CurrentUser; on(ev: string, fn: () => void): void }, @Res() res: any) {
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
+    res.flushHeaders()
+    res.write('retry: 3000\n\n')  // trình duyệt tự nối lại sau 3 giây nếu mất kết nối
+    const remove = this.hub.add(req.user.id, res)
+    const beat = setInterval(() => res.write(': ping\n\n'), 25000)  // giữ kết nối qua Gateway / proxy
+    req.on('close', () => { clearInterval(beat); remove() })
   }
 
   /** Thông báo của người đang đăng nhập, mới nhất trước. Phân trang theo cursor (created_at, id). */

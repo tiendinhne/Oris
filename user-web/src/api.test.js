@@ -145,3 +145,34 @@ describe('Idempotency-Key', () => {
     expect(keys.keyFor({ content: 'b' })).not.toBe(k2)
   })
 })
+
+describe('SSE thông báo thời gian thực', () => {
+  it('parseSseBlock đọc event và data, bỏ qua chú thích ping', async () => {
+    const { parseSseBlock } = await import('./api')
+    expect(parseSseBlock('event: notification\ndata: {"unread":3,"message":"x"}')).toEqual({ event: 'notification', data: { unread: 3, message: 'x' } })
+    expect(parseSseBlock(': ping')).toBeNull()
+    expect(parseSseBlock('event: notification\ndata: không-phải-json')).toBeNull()
+  })
+
+  it('streamNotifications gửi Bearer token và gọi onEvent cho từng sự kiện (kể cả khi bị cắt giữa chừng)', async () => {
+    const { streamNotifications, tokens } = await import('./api')
+    tokens.set({ access_token: 'AT', refresh_token: 'RT' }, false)
+    const enc = new TextEncoder()
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(enc.encode('retry: 3000\n\n: ping\n\nevent: notification\nda'))
+        c.enqueue(enc.encode('ta: {"unread":2}\n\n'))
+        c.close()
+      },
+    })
+    const calls = []
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({ status: 200, ok: true, body })
+      .mockImplementation(() => new Promise(() => {})) // lần nối lại: treo, không làm gì
+    const stop = streamNotifications((ev, data) => calls.push([ev, data]))
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toEqual(['notification', { unread: 2 }])
+    expect(fetch.mock.calls[0][0]).toBe('/api/notification/notifications/stream')
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer AT')
+    stop()
+  })
+})

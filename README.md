@@ -93,7 +93,7 @@ Cần access token (trừ đăng ký, đăng nhập, xác minh, quên mật kh�
 |---|---|
 | Auth 8001 | `POST /auth/register`, `verify-email`, `resend-otp`, `forgot-password`, `reset-password` · `GET/PATCH /users/{username}`, `/users/me`, `POST /users/me/password`, `DELETE /users/me` (tắt tài khoản) · `POST/DELETE /users/{username}/follow`, `/block` · `GET /users/{username}/followers`, `/following`, `/users/me/blocks` |
 | Post 8002 | `POST /posts`, `GET/PATCH/DELETE /posts/{id}` · `POST/GET /posts/{id}/replies` · `POST/DELETE /posts/{id}/like`, `/repost` · `GET /posts/{id}/likes` · `POST /posts/{id}/report` · `GET /posts/by-user/{username}`, `/hashtags/{name}/posts` |
-| Notification 8003 | `GET /notifications`, `/unread-count`, `/settings` · `POST /notifications/read-all`, `/{id}/read` · `PUT /notifications/settings/{type}` |
+| Notification 8003 | `GET /notifications`, `/unread-count`, `/settings`, `/stream` (SSE, thông báo thời gian thực) · `POST /notifications/read-all`, `/{id}/read` · `PUT /notifications/settings/{type}` |
 | Feed 8004 | `GET /feed`, `/feed/explore` · `POST/DELETE /feed/hide/{postId}`, `/feed/mute/{userId}` |
 | Search 8005 | `GET /search/users`, `/search/posts`, `/trending/hashtags` |
 

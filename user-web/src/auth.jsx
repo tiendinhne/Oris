@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { authApi, miscApi, setSessionEndHandler, tokens } from './api'
+import { authApi, miscApi, setSessionEndHandler, streamNotifications, tokens } from './api'
 
 const Ctx = createContext(null)
 export const useAuth = () => useContext(Ctx)
@@ -8,6 +8,7 @@ export const useAuth = () => useContext(Ctx)
 export function AuthProvider({ children }) {
   const [me, setMe] = useState(tokens.get() ? undefined : null)
   const [unread, setUnread] = useState(0)
+  const [live, setLive] = useState(null) // thông báo mới nhất vừa đẩy tới qua SSE
 
   useEffect(() => {
     setSessionEndHandler(() => setMe(null))
@@ -22,6 +23,16 @@ export function AuthProvider({ children }) {
     refreshUnread()
     const t = setInterval(refreshUnread, 30000)
     return () => clearInterval(t)
+  }, [me])
+
+  // Thông báo thời gian thực: server đẩy xuống là cập nhật số chưa đọc và hiện toast ngay (polling 30 giây ở trên chỉ còn để đồng bộ lại)
+  useEffect(() => {
+    if (!me) return undefined
+    return streamNotifications((event, data) => {
+      if (event !== 'notification') return
+      setUnread(data.unread)
+      setLive({ ...data, at: Date.now() })
+    })
   }, [me])
 
   /** Lưu token rồi lấy hồ sơ; dùng sau đăng nhập và sau xác minh email. */
@@ -43,5 +54,5 @@ export function AuthProvider({ children }) {
   }
 
   // setUnread: trang Thông báo trừ số ngay khi đánh dấu đã đọc, không chờ lượt làm mới 30 giây
-  return <Ctx.Provider value={{ me, unread, setUnread, refreshUnread, signIn, signOut, reloadMe }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ me, unread, live, setUnread, refreshUnread, signIn, signOut, reloadMe }}>{children}</Ctx.Provider>
 }
