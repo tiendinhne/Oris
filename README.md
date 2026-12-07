@@ -144,7 +144,7 @@ admin-web/src/
 
 ## Model và cơ sở dữ liệu cho toàn hệ thống
 
-Đủ model cho cả 5 service theo ERD: 5 database, 31 bảng. Chi tiết từng bảng ở `docs/database.md`, sơ đồ ERD ở `docs/erd/`.
+Đủ model cho cả 5 service theo ERD: 5 database, 35 bảng. Chi tiết từng bảng ở `docs/database.md`, sơ đồ ERD ở `docs/erd/`.
 
 | Service | Cổng | Database | Ghi chú |
 |---|---|---|---|
