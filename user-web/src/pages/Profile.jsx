@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { postApi, userApi } from '../api'
 import Avatar from '../components/Avatar'
+import BlockDialog from '../components/BlockDialog'
 import EditProfileDialog from '../components/EditProfileDialog'
 import FollowButton from '../components/FollowButton'
 import Post from '../components/Post'
@@ -29,13 +30,14 @@ export default function Profile() {
   const [loading, setLoading] = useState(true)
   const [postsError, setPostsError] = useState('')
   const [editing, setEditing] = useState(false)
+  const [blocking, setBlocking] = useState(false)
   const [attempt, setAttempt] = useState(0) // tăng khi bấm "Thử lại" tải hồ sơ
 
   // Đổi người xem: dọn trạng thái ngay trong lúc render để không lộ dữ liệu của người cũ
   const [shownUser, setShownUser] = useState(username)
   if (shownUser !== username) {
     setShownUser(username)
-    setProfile(null); setError(null); setTab('posts'); setItems([]); setNext(null); setPostsError(''); setEditing(false)
+    setProfile(null); setError(null); setTab('posts'); setItems([]); setNext(null); setPostsError(''); setEditing(false); setBlocking(false)
     setLoading(true) // bài của người mới chưa về: không được lóe "Chưa có bài viết."
   }
 
@@ -143,8 +145,11 @@ export default function Profile() {
             {profile.is_me ? (
               <button type="button" className="btn btn-outline btn-block" onClick={() => setEditing(true)}>Chỉnh sửa hồ sơ</button>
             ) : (
-              <FollowButton username={profile.username} following={profile.is_following} followsMe={profile.follows_me}
-                onChange={reloadProfile} />
+              <>
+                <FollowButton username={profile.username} following={profile.is_following} followsMe={profile.follows_me}
+                  onChange={reloadProfile} />
+                <button type="button" className="btn btn-outline" onClick={() => setBlocking(true)}>Chặn</button>
+              </>
             )}
           </div>
         </section>
@@ -168,6 +173,7 @@ export default function Profile() {
       )}
       {loading && <p className="muted small center">Đang tải bài viết…</p>}
       {!loading && next && <button type="button" className="btn btn-primary" onClick={() => fetchPosts(next)}>Xem thêm</button>}
+      {blocking && <BlockDialog username={profile.username} onClose={() => setBlocking(false)} onBlocked={() => navigate('/settings')} />}
       {editing && <EditProfileDialog profile={profile} onClose={() => setEditing(false)} onSaved={saved} />}
     </Shell>
   )

@@ -103,7 +103,9 @@ Cần access token (trừ đăng ký, đăng nhập, xác minh, quên mật kh�
 **Giao diện người dùng** (`user-web/`, http://localhost:5174): đăng ký, xác minh email, đăng nhập, bảng tin Theo dõi / Khám phá, đăng bài, chi tiết bài, trả lời, thích, đăng lại,
 hồ sơ (xem, sửa hồ sơ, theo dõi, danh sách người theo dõi / đang theo dõi), tìm kiếm (tab Bài viết / Người dùng, gõ `#tag` thì mở trang hashtag),
 trang hashtag, hashtag thịnh hành, thông báo (Tất cả / Chưa đọc, đánh dấu đã đọc), cài đặt thông báo, cài đặt tài khoản
-(chặn, đổi mật khẩu, xóa tài khoản), quên / đặt lại mật khẩu, xóa và báo cáo bài viết.
+(danh sách chặn, đổi mật khẩu, xóa tài khoản), quên / đặt lại mật khẩu, chặn / bỏ chặn người dùng (từ hồ sơ hoặc menu bài viết),
+sửa bài viết (nội dung trong 15 phút, quyền xem và trả lời), xem người đã thích, ẩn bài / ẩn mọi bài của một người khỏi bảng tin (có hoàn tác),
+xóa và báo cáo bài viết, thông báo thời gian thực (SSE).
 Chưa làm vì backend chưa hỗ trợ: lọc / sắp xếp kết quả tìm bài theo thời gian, lọc thông báo theo loại, tab "Phổ biến nhất" ở trang hashtag.
 Phạm vi "Từ mọi người / Người bạn theo dõi" trong cài đặt thông báo được lưu nhưng Notification Service chưa áp dụng khi tạo thông báo.
 

@@ -130,6 +130,8 @@ export const postApi = {
   like: (id, on) => api(`/api/post/posts/${id}/like`, { method: on ? 'POST' : 'DELETE' }),
   repost: (id, on) => api(`/api/post/posts/${id}/repost`, { method: on ? 'POST' : 'DELETE' }),
   remove: (id) => api(`/api/post/posts/${id}`, { method: 'DELETE' }),
+  update: (id, body) => api(`/api/post/posts/${id}`, { method: 'PATCH', body }),
+  likes: (id, p) => api(`/api/post/posts/${id}/likes${qs(p)}`),
   report: (id, body, key) => post(`/api/post/posts/${id}/report`, body, key),
   hashtag: (name, p) => api(`/api/post/hashtags/${encodeURIComponent(name)}/posts${qs(p)}`),
   byUser: (username, p) => api(`/api/post/posts/by-user/${encodeURIComponent(username)}${qs(p)}`),
@@ -138,6 +140,8 @@ export const postApi = {
 export const feedApi = {
   following: (p) => api(`/api/feed/feed${qs(p)}`),
   explore: (p) => api(`/api/feed/feed/explore${qs(p)}`),
+  hide: (postId, on) => api(`/api/feed/feed/hide/${postId}`, { method: on ? 'POST' : 'DELETE' }),
+  mute: (userId, on) => api(`/api/feed/feed/mute/${userId}`, { method: on ? 'POST' : 'DELETE' }),
 }
 
 export const searchApi = {

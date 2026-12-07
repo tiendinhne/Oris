@@ -9,7 +9,7 @@ vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
-    userApi: { profile: vi.fn(), follow: vi.fn(), update: vi.fn() },
+    userApi: { profile: vi.fn(), follow: vi.fn(), update: vi.fn(), block: vi.fn() },
     postApi: { byUser: vi.fn(), like: vi.fn(), repost: vi.fn() },
     miscApi: { trending: vi.fn(), unread: vi.fn() },
   }
@@ -37,6 +37,7 @@ const setup = (path = '/u/minhanh') =>
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/u/:username" element={<Profile />} />
+        <Route path="/settings" element={<p>TRANG CÀI ĐẶT</p>} />
       </Routes>
       <Link to="/u/b">sang b</Link>
     </MemoryRouter>,
@@ -221,5 +222,35 @@ describe('Profile', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(screen.getByRole('heading', { level: 1, name: 'Bê' })).toBeInTheDocument()
     expect(screen.queryByText('Ây')).not.toBeInTheDocument()
+  })
+})
+
+describe('Profile: chặn', () => {
+  const other = () => userApi.profile.mockResolvedValue(profileOf({ username: 'lan', display_name: 'Lê Lan', is_me: false }))
+
+  it('hồ sơ người khác có nút Chặn, hồ sơ của mình thì không', async () => {
+    setup()
+    await screen.findByRole('heading', { level: 1, name: 'Minh Anh' })
+    expect(screen.queryByRole('button', { name: 'Chặn' })).not.toBeInTheDocument()
+  })
+
+  it('xác nhận chặn thì gọi API rồi chuyển sang Cài đặt', async () => {
+    other()
+    userApi.block.mockResolvedValue(null)
+    setup('/u/lan')
+    await userEvent.click(await screen.findByRole('button', { name: 'Chặn' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Chặn @lan?')
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chặn' }))
+    expect(userApi.block).toHaveBeenCalledWith('lan', true)
+    expect(await screen.findByText('TRANG CÀI ĐẶT')).toBeInTheDocument()
+  })
+
+  it('bấm Hủy thì không chặn và ở lại hồ sơ', async () => {
+    other()
+    setup('/u/lan')
+    await userEvent.click(await screen.findByRole('button', { name: 'Chặn' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Hủy' }))
+    expect(userApi.block).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
