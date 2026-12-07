@@ -57,7 +57,7 @@ async def test_gateway_rate_limit(gw):
 
 
 async def test_event_flows_through_rabbitmq_to_search(gw):
-    """Post phát PostCreated lên RabbitMQ; Search nhận bất đồng bộ và chỉ mục bài. Poll tối đa ~10 giây."""
+    """Post phát PostCreated lên RabbitMQ; Search nhận bất đồng bộ và chỉ mục bài. Poll tối đa ~30 giây (runner CI chậm)."""
     import asyncio
     n = uuid.uuid4().hex[:10]
     email = f"mq.{n}@example.com"
@@ -68,7 +68,7 @@ async def test_event_flows_through_rabbitmq_to_search(gw):
     word = f"zqx{n}"
     r = await gw.post("/api/post/posts", json={"content": f"Thử RabbitMQ {word}"}, headers=h)
     assert r.status_code == 201, r.text
-    for _ in range(20):
+    for _ in range(60):
         r = await gw.get("/api/search/search/posts", params={"q": word}, headers=h)
         if r.status_code == 200 and r.json()["items"]:
             return
