@@ -68,7 +68,7 @@ function PostResults({ term }) {
     <>
       <p className="muted small">Kết quả cho “{term}”</p>
       {list.items.map((p) => <Post key={p.id} post={p} />)}
-      <PagedFooter p={list} empty="Không tìm thấy bài viết nào." />
+      <PagedFooter p={list} empty="Không tìm thấy bài viết nào." skeleton />
     </>
   )
 }
