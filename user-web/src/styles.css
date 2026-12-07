@@ -327,3 +327,7 @@ a.noti:hover, button.noti:hover { background: var(--line-soft); color: var(--ink
 .composer-options select { height: 36px; padding: 0 30px 0 12px; border: 1px solid var(--input-border); border-radius: 18px; font-size: 13px; }
 .composer-attach { height: 36px; padding: 0 12px; border-radius: 18px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 .composer .hint.bad { color: var(--danger); margin: 0; }
+.composer { padding: 18px 20px; }
+.composer .col { gap: 14px; min-width: 0; }
+.composer-options { gap: 10px; }
+.composer-add { margin-top: -4px; }
