@@ -7,11 +7,14 @@ import PasswordInput from '../components/PasswordInput'
 
 // Quy tắc theo gợi ý trong thiết kế (AU1)
 const USERNAME_RE = /^(?!\.)(?!.*\.$)[a-z0-9._]{3,30}$/
+// Gợi ý username từ phần trước @ của email: chữ thường, ký tự lạ thành gạch dưới, bỏ dấu chấm ở hai đầu, tối đa 30
+const usernameFromEmail = (email) => email.split('@')[0].toLowerCase().replace(/[^a-z0-9._]/g, '_').replace(/^\.+|\.+$/g, '').slice(0, 30)
 const passwordOk = (v) => v.length >= 8 && /[A-Za-z]/.test(v) && /\d/.test(v)
 
 export default function Register() {
   const nav = useNavigate()
   const [username, setUsername] = useState('')
+  const [userEdited, setUserEdited] = useState(false) // người dùng tự sửa username thì không tự điền theo email nữa
   const [password, setPassword] = useState('')
   const [tried, setTried] = useState(false)
   const [error, setError] = useState('')
@@ -44,14 +47,15 @@ export default function Register() {
       <form onSubmit={submit}>
         <div className="field">
           <label htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" required autoComplete="email" aria-invalid={!!fields.email} />
+          <input id="email" name="email" type="email" required autoComplete="email" aria-invalid={!!fields.email}
+            onChange={(e) => { if (!userEdited) setUsername(usernameFromEmail(e.target.value)) }} />
           {fields.email && <span className="hint bad">{fields.email}</span>}
         </div>
         <div className="field">
           <label htmlFor="username">Username</label>
           <div className={'input-prefix' + (userBad ? ' invalid' : '')}>
             <span aria-hidden="true">@</span>
-            <input id="username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())}
+            <input id="username" value={username} onChange={(e) => { setUserEdited(true); setUsername(e.target.value.toLowerCase()) }}
               autoComplete="username" aria-describedby="username-hint" />
           </div>
           <span id="username-hint" className={'hint' + (userBad ? ' bad' : '')}>
