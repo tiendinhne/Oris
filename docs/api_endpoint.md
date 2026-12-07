@@ -79,6 +79,24 @@ README nhắc `GET /users/me`, nhưng **không có route này**. Thông tin ngư
 
 ---
 
+### 1.7 Idempotency-Key (chống gửi trùng)
+
+Các API ghi sau nhận header tùy chọn `Idempotency-Key` (1–100 ký tự, nên dùng UUID): `POST /posts`, `POST /posts/{post_id}/replies`,
+`POST /posts/{post_id}/report`, `DELETE /admin/posts/{post_id}`, `POST /admin/reports/{case_id}/approve` (post-service).
+Client tạo một key cho mỗi thao tác và gửi lại **đúng key đó** khi thử lại (mất mạng, hết thời gian chờ, bấm hai lần).
+
+| Tình huống | Kết quả |
+|---|---|
+| Lần đầu | Chạy bình thường, lưu mã trạng thái + nội dung trả về (giữ 24 giờ, tách riêng theo người gửi) |
+| Gửi lại cùng key, cùng body | Trả lại đúng kết quả cũ kèm header `Idempotent-Replayed: true`, không tạo thêm gì |
+| Gửi lại khi lần đầu còn đang chạy | 409 `IDEMPOTENCY_IN_PROGRESS` |
+| Cùng key, khác body | 422 `IDEMPOTENCY_KEY_REUSED` |
+| Lần đầu lỗi (4xx/5xx) | Không lưu, gửi lại cùng key sẽ chạy lại |
+| Không gửi header | Như cũ |
+
+Ngoài ra `POST /admin/moderation-events` (auth-service) idempotent theo `(action, target_id)` và mỗi bài chỉ tính vi phạm một lần;
+`POST /internal/events` của Notification / Feed / Search bỏ qua sự kiện có `event_id` đã xử lý (trả `{"status": "duplicate"}`).
+
 ## 2. auth-service (cổng 8001, `/api/auth`)
 
 ### 2.1 Hệ thống
@@ -258,3 +276,4 @@ Ghi chú:
 - Notification chỉ nhận sự kiện nằm trong `_TYPES`; Feed trong `_FEED_EVENTS`; Search trong `_SEARCH_EVENTS`.
 - Body gửi sang Notification là `{type, remove, ...}` (khác Feed/Search là `{name, ...}`).
 - `system_notification` (thông báo hệ thống như "bài của bạn đã bị xóa") hiện **chỉ ghi log**, chưa gọi `POST /internal/notifications`.
+- Mỗi sự kiện mang `event_id` (UUID, cũng là `message_id` trên RabbitMQ). Consumer ghi id vào bảng `processed_events` trong cùng transaction với thay đổi, nên sự kiện giao lại bị bỏ qua.

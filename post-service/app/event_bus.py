@@ -32,6 +32,7 @@ async def publish(name: str, body: dict) -> None:
         exchange = await _get_exchange()
         await exchange.publish(
             aio_pika.Message(json.dumps(body, default=str).encode(), content_type="application/json",
+                             message_id=body.get("event_id"),
                              delivery_mode=aio_pika.DeliveryMode.PERSISTENT),  # sống sót khi broker khởi động lại
             routing_key=name)
     except Exception:  # noqa: BLE001  sự kiện hỏng không làm hỏng thao tác chính

@@ -3,7 +3,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, String, func
+from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -90,7 +90,10 @@ class UserBan(Base):
 
 class Violation(Base):
     __tablename__ = "violations"
-    __table_args__ = (Index("ix_violations_user_created", "user_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_violations_user_created", "user_id", "created_at"),
+        Index("uq_violations_post", "post_id", unique=True),  # một bài chỉ tính vi phạm một lần (idempotency)
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
@@ -103,6 +106,11 @@ class Violation(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
+    __table_args__ = (
+        # Xóa bài / duyệt / bỏ qua báo cáo chỉ xảy ra một lần cho mỗi đối tượng: Post gọi lại không ghi trùng
+        Index("uq_audit_logs_moderation_target", "action", "target_id", unique=True,
+              postgresql_where=text("action IN ('DELETE_POST', 'APPROVE_REPORT', 'DISMISS_REPORT')")),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     admin_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))

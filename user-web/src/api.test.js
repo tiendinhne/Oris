@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { userApi, postApi, searchApi, notifApi, fieldErrors, ApiError } from './api'
+import { userApi, postApi, searchApi, notifApi, fieldErrors, ApiError, idempotencyKeys } from './api'
 
 const ok = (status = 200, body = {}) => ({ ok: true, status, json: async () => body })
 
@@ -117,5 +117,31 @@ describe('fieldErrors', () => {
     expect(fieldErrors(new ApiError(500, { code: 'X' }))).toEqual({})
     expect(fieldErrors(new Error('boom'))).toEqual({})
     expect(fieldErrors(undefined)).toEqual({})
+  })
+})
+
+describe('Idempotency-Key', () => {
+  it('create gửi header Idempotency-Key khi có key, không gửi khi không có', async () => {
+    await postApi.create({ content: 'a' }, 'k-1')
+    expect(lastCall()[1].headers['Idempotency-Key']).toBe('k-1')
+    await postApi.create({ content: 'a' })
+    expect(lastCall()[1].headers['Idempotency-Key']).toBeUndefined()
+  })
+
+  it('reply và report cũng gửi key', async () => {
+    await postApi.reply('p1', { content: 'a' }, 'k-2')
+    expect(lastCall()[1].headers['Idempotency-Key']).toBe('k-2')
+    await postApi.report('p1', { reason: 'SPAM' }, 'k-3')
+    expect(lastCall()[1].headers['Idempotency-Key']).toBe('k-3')
+  })
+
+  it('thử lại cùng nội dung giữ nguyên key, đổi nội dung hoặc reset thì tạo key mới', () => {
+    const keys = idempotencyKeys()
+    const k1 = keys.keyFor({ content: 'a' })
+    expect(keys.keyFor({ content: 'a' })).toBe(k1)
+    const k2 = keys.keyFor({ content: 'b' })
+    expect(k2).not.toBe(k1)
+    keys.reset()
+    expect(keys.keyFor({ content: 'b' })).not.toBe(k2)
   })
 })

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { adminApi } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { adminApi, idempotencyKeys } from '../api'
 import { ErrorNote, Modal } from '../components/ui'
 import { REASONS, dateTime } from '../labels'
 
@@ -9,6 +9,7 @@ export default function DeletePostDialog({ post, onClose, onDone }) {
   const [authorBanned, setAuthorBanned] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const keys = useRef(idempotencyKeys()).current
 
   useEffect(() => {
     adminApi.user(post.author.id).then((u) => { setViolations(u.violations_90d); setAuthorBanned(u.status === 'BANNED') }).catch(() => {})
@@ -18,7 +19,8 @@ export default function DeletePostDialog({ post, onClose, onDone }) {
     setBusy(true)
     setError(null)
     try {
-      onDone(await adminApi.deletePost(post.id, reason))
+      // Lỗi mạng rồi bấm lại: cùng key nên nhận đúng kết quả lần đầu, không bị 404 hay tính vi phạm hai lần
+      onDone(await adminApi.deletePost(post.id, reason, keys.keyFor({ id: post.id, reason })))
     } catch (e) {
       setError(e)
       setBusy(false)

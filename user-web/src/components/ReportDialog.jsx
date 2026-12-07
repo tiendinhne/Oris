@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { fieldErrors, postApi } from '../api'
+import { useRef, useState } from 'react'
+import { fieldErrors, idempotencyKeys, postApi } from '../api'
 
 const REASONS = [['SPAM', 'Spam'], ['HARASSMENT', 'Quấy rối'], ['HATE', 'Thù ghét'], ['VIOLENCE', 'Bạo lực'],
   ['SENSITIVE', 'Nội dung nhạy cảm'], ['OTHER', 'Khác']]
@@ -10,13 +10,15 @@ export default function ReportDialog({ postId, onClose }) {
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
+  const keys = useRef(idempotencyKeys()).current
 
   async function submit(e) {
     e.preventDefault()
     setBusy(true)
     setError('')
     try {
-      await postApi.report(postId, { reason, description: description.trim() || null })
+      const body = { reason, description: description.trim() || null }
+      await postApi.report(postId, body, keys.keyFor({ postId, ...body }))
       setDone(true)
     } catch (err) {
       setError(fieldErrors(err).description || err.message)

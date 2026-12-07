@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -131,14 +132,44 @@ async def list_audit_logs(action: AuditAction | None = None,
 @router.post("/moderation-events", summary="[Admin/Nội bộ] Ghi nhận thao tác kiểm duyệt từ Post Service", response_model=ModerationResult)
 async def moderation_event(body: ModerationEvent, admin: CurrentUser = Depends(require_admin),
                            db: AsyncSession = Depends(get_db)):
-    """Ghi nhật ký cho thao tác admin bên Post; nếu nội dung bị xóa thì tính vi phạm cho tác giả."""
+    """Ghi nhật ký cho thao tác admin bên Post; nếu nội dung bị xóa thì tính vi phạm cho tác giả.
+
+    Idempotent: mỗi (action, target) chỉ ghi một lần. Post gọi lại sau khi lỗi mạng (Auth đã ghi nhưng Post không nhận được
+    trả lời nên hủy thao tác, admin bấm lại) thì nhận lại kết quả cũ, không tính vi phạm hai lần.
+    Unique index `uq_audit_logs_moderation_target` và `uq_violations_post` giữ điều này ở mức database.
+    """
+    deletes = body.author_id and body.action in (AuditAction.DELETE_POST, AuditAction.APPROVE_REPORT)
+    # Khóa dòng tác giả: nhiều bài bị xóa cùng lúc phải đếm vi phạm tuần tự, không sót lần khóa thứ 3
+    author = await db.get(User, body.author_id, with_for_update=True) if deletes else None
+    if await _already_recorded(db, body):
+        return await _recorded_result(db, body)
     mod.audit(db, admin.id, body.action, body.target_type, body.target_id, body.reason)
     result = ModerationResult()
-    if body.author_id and body.action in (AuditAction.DELETE_POST, AuditAction.APPROVE_REPORT):
-        # Khóa dòng tác giả: nhiều bài bị xóa cùng lúc phải đếm vi phạm tuần tự, không sót lần khóa thứ 3
-        author = await db.get(User, body.author_id, with_for_update=True)
-        if author:
-            result.violations_90d, result.auto_banned = await mod.record_violation(
-                db, author, body.post_id, body.reason, admin.id)
-    await db.commit()
+    if author:
+        result.violations_90d, result.auto_banned = await mod.record_violation(
+            db, author, body.post_id, body.reason, admin.id)
+    try:
+        await db.commit()
+    except IntegrityError:  # một lần gọi khác cùng (action, target) vừa ghi trước
+        await db.rollback()
+        return await _recorded_result(db, body)
+    return result
+
+
+async def _already_recorded(db: AsyncSession, body: ModerationEvent) -> bool:
+    return await db.scalar(select(AuditLog.id).where(
+        AuditLog.action == body.action, AuditLog.target_id == body.target_id).limit(1)) is not None
+
+
+async def _recorded_result(db: AsyncSession, body: ModerationEvent) -> ModerationResult:
+    """Dựng lại kết quả của lần gọi trước từ dữ liệu đã lưu."""
+    result = ModerationResult()
+    if not (body.author_id and body.action in (AuditAction.DELETE_POST, AuditAction.APPROVE_REPORT)):
+        return result
+    result.violations_90d = await mod.count_violations_90d(db, body.author_id)
+    violation = await db.scalar(select(Violation).where(Violation.post_id == body.post_id).limit(1))
+    ban = await mod.active_ban(db, body.author_id)
+    # Lần đó có tự khóa không: lần khóa đang hiệu lực là khóa tự động và bắt đầu từ lúc ghi vi phạm này
+    result.auto_banned = bool(violation and ban and ban.reason.startswith(mod.AUTO_BAN_REASON_PREFIX)
+                              and ban.starts_at >= violation.created_at)
     return result

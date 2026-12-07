@@ -3,7 +3,7 @@ import { connect } from 'amqplib'
 /**
  * Nhận sự kiện từ RabbitMQ: exchange `oris.events` (topic), mỗi service một queue riêng, bind theo tên sự kiện.
  * Xử lý lỗi thì sự kiện vào `dead-letters` (không chặn các sự kiện sau); mất kết nối thì tự nối lại sau 5 giây.
- * Giao hàng "ít nhất một lần": sự kiện gửi lại có thể làm bộ đếm lệch 1.
+ * Giao hàng "ít nhất một lần": handler bỏ qua sự kiện có event_id đã xử lý (bảng processed_events).
  */
 export async function consume(queue: string, keys: string[], handle: (msg: any) => Promise<unknown>) {
   for (;;) {

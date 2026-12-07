@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Avatar from '../components/Avatar'
 import Post from '../components/Post'
 import Shell from '../components/Shell'
-import { feedApi, postApi } from '../api'
+import { feedApi, idempotencyKeys, postApi } from '../api'
 import { useAuth } from '../auth'
 
 export default function Feed() {
@@ -14,6 +14,7 @@ export default function Feed() {
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const [posting, setPosting] = useState(false)
+  const keys = useRef(idempotencyKeys()).current // lỗi mạng rồi bấm Đăng lại thì không thành hai bài
 
   const load = useCallback(async (more) => {
     setLoading(true)
@@ -35,7 +36,9 @@ export default function Feed() {
     e.preventDefault()
     setPosting(true)
     try {
-      const created = await postApi.create({ content: text })
+      const body = { content: text }
+      const created = await postApi.create(body, keys.keyFor(body))
+      keys.reset()
       setText('')
       // Bảng tin dựng bất đồng bộ nên chèn thẳng bài mới lên đầu cho thấy ngay
       if (tab === 'following') setItems((old) => [{ post: created, reposted_by: null }, ...old])

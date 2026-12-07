@@ -24,12 +24,27 @@ export class ApiError extends Error {
   }
 }
 
+// Idempotency-Key cho thao tác ghi (đăng bài, trả lời, báo cáo, xóa bài...): thử lại cùng nội dung (mất mạng, bấm lại)
+// thì gửi lại đúng key cũ để server trả kết quả lần đầu thay vì tạo trùng; nội dung đổi thì tạo key mới.
+export function idempotencyKeys() {
+  let last = null
+  return {
+    keyFor(body) {
+      const s = JSON.stringify(body)
+      if (last?.s !== s) last = { s, key: crypto.randomUUID() }
+      return last.key
+    },
+    reset() { last = null }, // gọi sau khi thành công: lần gửi sau là thao tác mới
+  }
+}
+
 let onSessionEnd = () => {}
 export const setSessionEndHandler = (fn) => { onSessionEnd = fn }
 
-async function raw(path, { method = 'GET', body, token } = {}) {
+async function raw(path, { method = 'GET', body, token, idempotencyKey } = {}) {
   const headers = { 'Content-Type': 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   let res
   try {
     res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined })
@@ -74,7 +89,7 @@ const qs = (params = {}) => {
   const s = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null))
   return s.toString() ? `?${s}` : ''
 }
-const post = (path, body) => api(path, { method: 'POST', body: body ?? {} })
+const post = (path, body, idempotencyKey) => api(path, { method: 'POST', body: body ?? {}, idempotencyKey })
 
 // Lỗi theo trường: 409 trả object {trường: thông_báo}, 422 trả mảng [{field, message}].
 export const fieldErrors = (err) => {
@@ -108,14 +123,14 @@ export const userApi = {
 }
 
 export const postApi = {
-  create: (body) => post('/api/post/posts', body),
+  create: (body, key) => post('/api/post/posts', body, key),
   get: (id) => api(`/api/post/posts/${id}`),
   replies: (id, p) => api(`/api/post/posts/${id}/replies${qs(p)}`),
-  reply: (id, body) => post(`/api/post/posts/${id}/replies`, body),
+  reply: (id, body, key) => post(`/api/post/posts/${id}/replies`, body, key),
   like: (id, on) => api(`/api/post/posts/${id}/like`, { method: on ? 'POST' : 'DELETE' }),
   repost: (id, on) => api(`/api/post/posts/${id}/repost`, { method: on ? 'POST' : 'DELETE' }),
   remove: (id) => api(`/api/post/posts/${id}`, { method: 'DELETE' }),
-  report: (id, body) => post(`/api/post/posts/${id}/report`, body),
+  report: (id, body, key) => post(`/api/post/posts/${id}/report`, body, key),
   hashtag: (name, p) => api(`/api/post/hashtags/${encodeURIComponent(name)}/posts${qs(p)}`),
   byUser: (username, p) => api(`/api/post/posts/by-user/${encodeURIComponent(username)}${qs(p)}`),
 }

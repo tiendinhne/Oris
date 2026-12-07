@@ -42,6 +42,10 @@ export class EventDto {
   @ApiPropertyOptional({ description: 'true khi người dùng hoàn tác (bỏ thích, bỏ theo dõi...)' })
   @IsOptional() @IsBoolean()
   remove?: boolean
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Id sự kiện; gửi lại cùng id thì bỏ qua (không tạo thông báo trùng)' })
+  @IsOptional() @IsUUID(undefined, { message: 'event_id phải là UUID hợp lệ' })
+  event_id?: string
 }
 
 export class UpdateSettingDto {

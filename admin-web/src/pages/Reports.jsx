@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { adminApi } from '../api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { adminApi, idempotencyKeys } from '../api'
 import { useRefreshPending } from '../components/Layout'
 import { Avatar, ErrorNote, Toast } from '../components/ui'
 import { CASE_STATUS, REASONS, dateTime } from '../labels'
@@ -14,6 +14,7 @@ export default function Reports() {
   const [detail, setDetail] = useState(null)
   const [reason, setReason] = useState('SPAM')
   const [busy, setBusy] = useState(false)
+  const keys = useRef(idempotencyKeys()).current
   const [error, setError] = useState(null)
   const [toast, setToast] = useState('')
   const refreshPending = useRefreshPending()
@@ -43,7 +44,8 @@ export default function Reports() {
     setError(null)
     try {
       if (kind === 'approve') {
-        const res = await adminApi.approve(detail.id, reason)
+        const res = await adminApi.approve(detail.id, reason, keys.keyFor({ id: detail.id, reason }))
+        keys.reset()
         setToast(res.author_auto_banned
           ? 'Đã duyệt và xóa nội dung. Tác giả đủ 3 lần vi phạm nên đã bị khóa 7 ngày.'
           : 'Đã duyệt và xóa nội dung.')

@@ -19,7 +19,8 @@ _tasks: set = set()  # giữ tham chiếu để tác vụ nền không bị thu 
 def publish_event(name: str, **payload) -> None:
     """Phát sự kiện lên RabbitMQ (không chờ kết quả). Notification, Feed, Search tự nhận qua queue của mình."""
     log.info("[EVENT %s] %s", name, payload)
-    body = {"name": name, **{k: v for k, v in payload.items() if v is not None}}
+    # event_id: consumer ghi lại id đã xử lý, RabbitMQ giao lại cùng sự kiện thì bỏ qua (idempotent consumer)
+    body = {"name": name, "event_id": str(uuid.uuid4()), **{k: v for k, v in payload.items() if v is not None}}
     task = asyncio.create_task(event_bus.publish(name, body))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)

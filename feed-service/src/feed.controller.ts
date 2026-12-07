@@ -130,46 +130,54 @@ export class FeedController {
   @ApiBody({ schema: { type: 'object', required: ['name'], additionalProperties: true,
     properties: { name: { type: 'string', example: 'PostCreated' } } } })
   async event(@Body() e: { name: string; [k: string]: any }) {
-    const q = (sql: string, p: any[]) => this.db.query(sql, p)
-    const score = (delta: number) =>
-      q('UPDATE post_scores SET score = GREATEST(score + $2, 0), updated_at = now() WHERE post_id = $1', [uuid(e.post_id, 'post_id'), delta])
-    switch (e.name) {
-      case 'PostCreated': { // chỉ bài gốc mới có sự kiện này (trả lời không vào bảng tin)
-        const [post, author] = [uuid(e.post_id, 'post_id'), uuid(e.author_id, 'author_id')]
-        const at = e.created_at ?? new Date().toISOString()
-        await q('INSERT INTO post_scores (post_id, author_id, score, post_created_at) VALUES ($1, $2, 0, $3) ON CONFLICT DO NOTHING', [post, author, at])
-        await q(`INSERT INTO feed_items (id, owner_id, post_id, author_id, activity_at)
-                 SELECT gen_random_uuid(), o, $1, $2, $3 FROM ${AUDIENCE} ON CONFLICT DO NOTHING`, [post, author, at])
-        break
+    // Idempotent consumer: event_id ghi cùng transaction với thay đổi bên dưới; RabbitMQ giao lại thì bỏ qua
+    return this.db.transaction(async (m) => {
+      if (e.event_id) {
+        const fresh = await m.query(
+          'INSERT INTO processed_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id', [uuid(e.event_id, 'event_id')])
+        if (fresh.length === 0) return { status: 'duplicate' }
       }
-      case 'PostDeleted':
-        await q('DELETE FROM feed_items WHERE post_id = $1', [uuid(e.post_id, 'post_id')])
-        await q('DELETE FROM post_scores WHERE post_id = $1', [e.post_id])
-        break
-      case 'PostReposted': // bài hiện trong bảng tin người theo dõi người đăng lại, nếu chưa có
-        await q(`INSERT INTO feed_items (id, owner_id, post_id, author_id, reposter_id, activity_at)
-                 SELECT gen_random_uuid(), o, $1, $3, $2, now() FROM ${AUDIENCE} ON CONFLICT DO NOTHING`,
-          [uuid(e.post_id, 'post_id'), uuid(e.actor_id, 'actor_id'), uuid(e.author_id, 'author_id')])
-        await score(1)
-        break
-      case 'PostUnreposted':
-        await q('DELETE FROM feed_items WHERE post_id = $1 AND reposter_id = $2', [uuid(e.post_id, 'post_id'), uuid(e.actor_id, 'actor_id')])
-        await score(-1)
-        break
-      case 'PostLiked': case 'PostReplied': // ponytail: cộng dồn, chưa giảm dần theo thời gian
-        await score(1)
-        break
-      case 'PostUnliked':
-        await score(-1)
-        break
-      case 'UserFollowed':
-        await q('INSERT INTO follow_refs (follower_id, following_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [uuid(e.actor_id, 'actor_id'), uuid(e.recipient_id, 'recipient_id')])
-        break
-      case 'UserUnfollowed': // bỏ theo dõi thì bài của họ biến khỏi bảng tin
-        await q('DELETE FROM follow_refs WHERE follower_id = $1 AND following_id = $2', [uuid(e.actor_id, 'actor_id'), uuid(e.recipient_id, 'recipient_id')])
-        await q('DELETE FROM feed_items WHERE owner_id = $1 AND (author_id = $2 OR reposter_id = $2)', [e.actor_id, e.recipient_id])
-        break
-    }
-    return { status: 'ok' }
+      const q = (sql: string, p: any[]) => m.query(sql, p)
+      const score = (delta: number) =>
+        q('UPDATE post_scores SET score = GREATEST(score + $2, 0), updated_at = now() WHERE post_id = $1', [uuid(e.post_id, 'post_id'), delta])
+      switch (e.name) {
+        case 'PostCreated': { // chỉ bài gốc mới có sự kiện này (trả lời không vào bảng tin)
+          const [post, author] = [uuid(e.post_id, 'post_id'), uuid(e.author_id, 'author_id')]
+          const at = e.created_at ?? new Date().toISOString()
+          await q('INSERT INTO post_scores (post_id, author_id, score, post_created_at) VALUES ($1, $2, 0, $3) ON CONFLICT DO NOTHING', [post, author, at])
+          await q(`INSERT INTO feed_items (id, owner_id, post_id, author_id, activity_at)
+                   SELECT gen_random_uuid(), o, $1, $2, $3 FROM ${AUDIENCE} ON CONFLICT DO NOTHING`, [post, author, at])
+          break
+        }
+        case 'PostDeleted':
+          await q('DELETE FROM feed_items WHERE post_id = $1', [uuid(e.post_id, 'post_id')])
+          await q('DELETE FROM post_scores WHERE post_id = $1', [e.post_id])
+          break
+        case 'PostReposted': // bài hiện trong bảng tin người theo dõi người đăng lại, nếu chưa có
+          await q(`INSERT INTO feed_items (id, owner_id, post_id, author_id, reposter_id, activity_at)
+                   SELECT gen_random_uuid(), o, $1, $3, $2, now() FROM ${AUDIENCE} ON CONFLICT DO NOTHING`,
+            [uuid(e.post_id, 'post_id'), uuid(e.actor_id, 'actor_id'), uuid(e.author_id, 'author_id')])
+          await score(1)
+          break
+        case 'PostUnreposted':
+          await q('DELETE FROM feed_items WHERE post_id = $1 AND reposter_id = $2', [uuid(e.post_id, 'post_id'), uuid(e.actor_id, 'actor_id')])
+          await score(-1)
+          break
+        case 'PostLiked': case 'PostReplied': // ponytail: cộng dồn, chưa giảm dần theo thời gian
+          await score(1)
+          break
+        case 'PostUnliked':
+          await score(-1)
+          break
+        case 'UserFollowed':
+          await q('INSERT INTO follow_refs (follower_id, following_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [uuid(e.actor_id, 'actor_id'), uuid(e.recipient_id, 'recipient_id')])
+          break
+        case 'UserUnfollowed': // bỏ theo dõi thì bài của họ biến khỏi bảng tin
+          await q('DELETE FROM follow_refs WHERE follower_id = $1 AND following_id = $2', [uuid(e.actor_id, 'actor_id'), uuid(e.recipient_id, 'recipient_id')])
+          await q('DELETE FROM feed_items WHERE owner_id = $1 AND (author_id = $2 OR reposter_id = $2)', [e.actor_id, e.recipient_id])
+          break
+      }
+      return { status: 'ok' }
+    })
   }
 }

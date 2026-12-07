@@ -1,7 +1,7 @@
 """Nhận sự kiện từ RabbitMQ (queue `search.events`) và cập nhật chỉ mục bằng đúng logic đã có trong routers/events.py.
 
 Xử lý lỗi thì sự kiện vào hàng đợi `dead-letters` để xem lại, không chặn các sự kiện sau.
-Giao hàng "ít nhất một lần": nếu gửi lại, bộ đếm like có thể lệch 1 (chấp nhận được với điểm phổ biến).
+Giao hàng "ít nhất một lần": sự kiện gửi lại bị bỏ qua nhờ bảng processed_events (xem routers/events.py).
 """
 import asyncio
 import json

@@ -74,3 +74,12 @@ class BlockRef(Base):
 
     blocker_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     blocked_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+
+
+class ProcessedEvent(Base):
+    """Sự kiện đã xử lý: RabbitMQ giao "ít nhất một lần", gặp lại event_id thì bỏ qua để bộ đếm không lệch."""
+
+    __tablename__ = "processed_events"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

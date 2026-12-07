@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy import (
     CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, SmallInteger, String, UniqueConstraint, func, text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -173,4 +173,21 @@ class Repost(Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # ref auth_db.users
     post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class IdempotencyKey(Base):
+    """Kết quả của request có header Idempotency-Key, giữ 24 giờ: gửi lại cùng key thì trả lại kết quả cũ.
+
+    response_body còn NULL nghĩa là request đầu tiên đang chạy.
+    """
+
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (Index("ix_idempotency_keys_created", "created_at"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # key tách riêng theo người gửi
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    request_hash: Mapped[str] = mapped_column(String(64))  # sha256(method + path + body): cùng key khác nội dung -> 422
+    status_code: Mapped[int | None] = mapped_column(SmallInteger)
+    response_body: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

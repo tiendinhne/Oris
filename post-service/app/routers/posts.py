@@ -3,13 +3,14 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import idempotency
 from app.clients import auth_client
 from app.database import get_db
 from app.errors import api_error
@@ -136,9 +137,9 @@ async def _create(db: AsyncSession, me: CurrentUser, body: CreatePostRequest, pa
 # ---------- Bài viết ----------
 
 @router.post("/posts", summary="Đăng bài viết mới", response_model=PostOut, status_code=201)
-async def create_post(body: CreatePostRequest, me: CurrentUser = Depends(get_current_user),
-                      db: AsyncSession = Depends(get_db)):
-    return await _create(db, me, body, None)
+async def create_post(body: CreatePostRequest, request: Request, idempotency_key: idempotency.Key = None,
+                      me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await idempotency.run(idempotency_key, me.id, request, 201, lambda: _create(db, me, body, None))
 
 
 @router.get("/posts/by-user/{username}", summary="Danh sách bài viết / trả lời của một người dùng", response_model=PostListPage)
@@ -226,12 +227,14 @@ async def delete_post(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_
 # ---------- Trả lời ----------
 
 @router.post("/posts/{post_id}/replies", summary="Trả lời bài viết", response_model=PostOut, status_code=201)
-async def reply(post_id: uuid.UUID, body: CreatePostRequest, me: CurrentUser = Depends(get_current_user),
-                db: AsyncSession = Depends(get_db)):
-    parent = await _get_visible(db, me, post_id)
-    if parent.reply_permission == ReplyPermission.OFF and parent.author_id != me.id:  # BR-PO1-04
-        raise api_error(403, "REPLIES_OFF", "Tác giả đã tắt trả lời cho bài viết này")
-    return await _create(db, me, body, parent)
+async def reply(post_id: uuid.UUID, body: CreatePostRequest, request: Request, idempotency_key: idempotency.Key = None,
+                me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    async def go():
+        parent = await _get_visible(db, me, post_id)
+        if parent.reply_permission == ReplyPermission.OFF and parent.author_id != me.id:  # BR-PO1-04
+            raise api_error(403, "REPLIES_OFF", "Tác giả đã tắt trả lời cho bài viết này")
+        return await _create(db, me, body, parent)
+    return await idempotency.run(idempotency_key, me.id, request, 201, go)
 
 
 @router.get("/posts/{post_id}/replies", summary="Danh sách trả lời của bài viết", response_model=PostListPage)
@@ -300,8 +303,12 @@ async def list_likers(post_id: uuid.UUID, cursor: str | None = None, me: Current
 # ---------- Báo cáo ----------
 
 @router.post("/posts/{post_id}/report", summary="Báo cáo bài viết vi phạm", status_code=201)
-async def report_post(post_id: uuid.UUID, body: ReportRequest, me: CurrentUser = Depends(get_current_user),
-                      db: AsyncSession = Depends(get_db)):
+async def report_post(post_id: uuid.UUID, body: ReportRequest, request: Request, idempotency_key: idempotency.Key = None,
+                      me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await idempotency.run(idempotency_key, me.id, request, 201, lambda: _report(db, me, post_id, body))
+
+
+async def _report(db: AsyncSession, me: CurrentUser, post_id: uuid.UUID, body: ReportRequest) -> dict:
     post = await _get_visible(db, me, post_id)
     if post.author_id == me.id:
         raise api_error(400, "CANNOT_REPORT_OWN_POST", "Không thể báo cáo bài của chính mình")

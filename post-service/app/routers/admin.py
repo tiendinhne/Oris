@@ -4,10 +4,11 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import idempotency
 from app.clients import auth_client
 from app.config import settings
 from app.database import get_db
@@ -142,10 +143,14 @@ async def get_post(post_id: uuid.UUID, admin: CurrentUser = Depends(require_admi
 
 
 @router.delete("/posts/{post_id}", summary="[Admin] Xóa bài viết vi phạm", response_model=ModerationResponse)
-async def delete_post(post_id: uuid.UUID, body: DeletePostRequest, admin: CurrentUser = Depends(require_admin),
+async def delete_post(post_id: uuid.UUID, body: DeletePostRequest, request: Request,
+                      idempotency_key: idempotency.Key = None, admin: CurrentUser = Depends(require_admin),
                       db: AsyncSession = Depends(get_db)):
-    post = await _get_live_post(db, post_id, lock=True)
-    return await _remove_post(db, admin, post, body.reason, "DELETE_POST", "POST", post.id)
+    """Gửi kèm `Idempotency-Key`: bấm lại / thử lại sau lỗi mạng nhận đúng kết quả lần đầu thay vì 404."""
+    async def go():
+        post = await _get_live_post(db, post_id, lock=True)
+        return await _remove_post(db, admin, post, body.reason, "DELETE_POST", "POST", post.id)
+    return await idempotency.run(idempotency_key, admin.id, request, 200, go)
 
 
 # ---------- Báo cáo vi phạm ----------
@@ -225,14 +230,17 @@ async def _pending_case(db: AsyncSession, case_id: uuid.UUID) -> ReportCase:
 
 
 @router.post("/reports/{case_id}/approve", summary="[Admin] Duyệt báo cáo (xóa nội dung)", response_model=ModerationResponse)
-async def approve_report_case(case_id: uuid.UUID, body: ApproveRequest, admin: CurrentUser = Depends(require_admin),
+async def approve_report_case(case_id: uuid.UUID, body: ApproveRequest, request: Request,
+                              idempotency_key: idempotency.Key = None, admin: CurrentUser = Depends(require_admin),
                               db: AsyncSession = Depends(get_db)):
     """BR-AD3-03: duyệt = xóa nội dung theo BR-AD2, mọi báo cáo chuyển Đã duyệt."""
-    post_id = (await _pending_case(db, case_id)).post_id  # chỉ để lấy post_id; khóa bài rồi kiểm tra lại nhóm
-    await db.rollback()
-    post = await _get_live_post(db, post_id, lock=True)
-    case = await _pending_case(db, case_id)
-    return await _remove_post(db, admin, post, body.reason, "APPROVE_REPORT", "REPORT_CASE", case.id)
+    async def go():
+        post_id = (await _pending_case(db, case_id)).post_id  # chỉ để lấy post_id; khóa bài rồi kiểm tra lại nhóm
+        await db.rollback()
+        post = await _get_live_post(db, post_id, lock=True)
+        case = await _pending_case(db, case_id)
+        return await _remove_post(db, admin, post, body.reason, "APPROVE_REPORT", "REPORT_CASE", case.id)
+    return await idempotency.run(idempotency_key, admin.id, request, 200, go)
 
 
 @router.post("/reports/{case_id}/dismiss", summary="[Admin] Bỏ qua báo cáo (giữ nội dung)", response_model=ReportCaseItem)

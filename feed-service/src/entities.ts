@@ -92,4 +92,14 @@ export class FollowRef {
   followingId!: string
 }
 
-export const ENTITIES = [FeedItem, PostScore, HiddenPost, MutedUser, FollowRef]
+/** Sự kiện đã xử lý: RabbitMQ giao "ít nhất một lần", gặp lại event_id thì bỏ qua để điểm phổ biến không lệch */
+@Entity('processed_events')
+export class ProcessedEvent {
+  @PrimaryColumn({ name: 'event_id', type: 'uuid' })
+  eventId!: string
+
+  @Column({ name: 'processed_at', type: 'timestamptz', default: () => 'now()' })
+  processedAt!: Date
+}
+
+export const ENTITIES = [FeedItem, PostScore, HiddenPost, MutedUser, FollowRef, ProcessedEvent]

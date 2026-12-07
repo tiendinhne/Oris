@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { postApi } from '../api'
+import { idempotencyKeys, postApi } from '../api'
 import { useAuth } from '../auth'
 import Avatar from '../components/Avatar'
 import { Icon } from '../components/Icons'
@@ -16,6 +16,7 @@ export default function PostDetail() {
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
+  const keys = useRef(idempotencyKeys()).current
 
   async function loadReplies(c) {
     const data = await postApi.replies(id, c ? { cursor: c } : {})
@@ -32,7 +33,9 @@ export default function PostDetail() {
     e.preventDefault()
     setSending(true)
     try {
-      const r = await postApi.reply(id, { content: text })
+      const body = { content: text }
+      const r = await postApi.reply(id, body, keys.keyFor({ id, ...body }))
+      keys.reset()
       setText('')
       setReplies((old) => [r, ...old])
       setPost((p) => ({ ...p, reply_count: p.reply_count + 1 }))

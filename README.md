@@ -107,6 +107,10 @@ trang hashtag, hashtag thịnh hành, thông báo (Tất cả / Chưa đọc, đ
 Chưa làm vì backend chưa hỗ trợ: lọc / sắp xếp kết quả tìm bài theo thời gian, lọc thông báo theo loại, tab "Phổ biến nhất" ở trang hashtag.
 Phạm vi "Từ mọi người / Người bạn theo dõi" trong cài đặt thông báo được lưu nhưng Notification Service chưa áp dụng khi tạo thông báo.
 
+**Chống gửi trùng (idempotency):** đăng bài, trả lời, báo cáo, admin xóa / duyệt nhận header `Idempotency-Key`; gửi lại cùng key trả kết quả cũ
+(header `Idempotent-Replayed: true`) thay vì tạo trùng. Giao diện tự gửi key và giữ nguyên key khi thử lại. Consumer bỏ qua sự kiện RabbitMQ có `event_id`
+đã xử lý. Chi tiết: [`docs/api_endpoint.md`](docs/api_endpoint.md) mục 1.7, test: [`tests/test_idempotency.py`](tests/test_idempotency.py).
+
 Danh sách đầy đủ các API: [`docs/api_endpoint.md`](docs/api_endpoint.md); kịch bản test từng API trên Thunder Client: [`docs/api_demo.md`](docs/api_demo.md).
 
 ## Giao diện quản trị (bước 6)

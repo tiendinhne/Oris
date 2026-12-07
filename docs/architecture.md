@@ -82,4 +82,5 @@ sequenceDiagram
 | JWT dùng chung `JWT_SECRET` | Mỗi service tự kiểm tra token, không cần gọi Auth cho mỗi request |
 | API Gateway bằng nginx (`gateway/nginx.conf`) | Một cổng vào, không lộ cổng từng service ra web; gắn `X-Request-ID`, giới hạn tần suất, chặn `/internal/*` từ bên ngoài |
 | Logging/tracing bằng `X-Request-ID` | Gateway gắn ID, mỗi service log `rid=...`, Post chuyển tiếp ID khi gọi Auth: `docker compose logs \| grep rid=<id>` thấy cả chuỗi gọi |
-| Giới hạn hiện tại | Chưa có outbox: nếu commit xong mà publish thất bại thì sự kiện mất; chưa có idempotency key cho consumer |
+| Idempotency ở 3 lớp | (1) API ghi của Post nhận `Idempotency-Key`: kết quả lần đầu lưu ở bảng `idempotency_keys`, gửi lại trả kết quả cũ, chống đăng trùng khi mất mạng / bấm hai lần. (2) `moderation-events` bên Auth idempotent theo `(action, target)`, có unique index chặn ở database: Post gọi lại sau lỗi mạng không tính vi phạm hai lần. (3) Mỗi sự kiện có `event_id`; consumer ghi vào `processed_events` **cùng transaction** với thay đổi, RabbitMQ giao lại thì bỏ qua, bộ đếm không lệch |
+| Giới hạn hiện tại | Chưa có outbox: nếu commit xong mà publish thất bại thì sự kiện mất. `Idempotency-Key` được nhận trong transaction riêng: service chết đúng lúc giữa commit và lưu kết quả thì sau 1 phút key được nhận lại. `processed_events` chưa có job dọn bản ghi cũ |

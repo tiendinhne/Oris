@@ -42,6 +42,12 @@ async def _reindex_hashtags(db: AsyncSession, post_id, author_id, content, creat
 async def handle(e: Event, db: AsyncSession = Depends(get_db)):
     d = e.model_dump()
     uid = lambda k: uuid.UUID(str(d[k]))  # noqa: E731
+    # Idempotent consumer: ghi event_id cùng transaction với thay đổi bên dưới; gặp lại id thì không làm gì
+    if d.get("event_id"):
+        fresh = await db.execute(text("INSERT INTO processed_events (event_id) VALUES (:id) ON CONFLICT DO NOTHING"),
+                                 {"id": uid("event_id")})
+        if not fresh.rowcount:
+            return {"status": "duplicate"}
     match e.name:
         case "UserIndexed":  # đăng ký xác minh xong, sửa hồ sơ, khôi phục tài khoản
             await db.execute(text(
