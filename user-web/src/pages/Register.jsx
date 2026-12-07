@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { authApi } from '../api'
 import AuthSplit from '../components/AuthSplit'
 import { Icon } from '../components/Icons'
+import PasswordInput from '../components/PasswordInput'
 
 // Quy tắc theo gợi ý trong thiết kế (AU1)
 const USERNAME_RE = /^(?!\.)(?!.*\.$)[a-z0-9._]{3,30}$/
@@ -59,7 +60,7 @@ export default function Register() {
         </div>
         <div className="field">
           <label htmlFor="password">Mật khẩu</label>
-          <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+          <PasswordInput id="password" value={password} onChange={(e) => setPassword(e.target.value)}
             autoComplete="new-password" aria-describedby="password-hint" aria-invalid={passBad} />
           <span id="password-hint" className={'hint' + (passBad ? ' bad' : passwordOk(password) ? ' ok' : '')}>
             {passwordOk(password) && <Icon name="check" size={14} strokeWidth={2.6} />}
