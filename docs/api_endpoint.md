@@ -250,7 +250,7 @@ Lưu ý: path của feed-service dùng `postId` / `userId` (camelCase), khác ki
 
 ## 7. Sự kiện nội bộ (`publish_event`)
 
-auth-service và post-service gọi `publish_event(tên, ...)` sau mỗi thao tác chính. Hàm này gửi `POST /internal/events` (kèm `X-Internal-Key`) sang các service nhận, **không chờ kết quả**: lỗi chỉ ghi log, không làm hỏng thao tác chính. Nếu chưa đặt `INTERNAL_API_KEY` thì chỉ ghi log. Bảng lấy từ `_TYPES`, `_FEED_EVENTS`, `_SEARCH_EVENTS` trong `auth-service/app/notify.py` (post-service có bản giống hệt).
+auth-service và post-service gọi `publish_event(tên, ...)` sau mỗi thao tác chính. Hàm này phát sự kiện lên RabbitMQ (exchange topic `oris.events`, routing key = tên sự kiện), **không chờ kết quả**: broker lỗi chỉ ghi cảnh báo, không làm hỏng thao tác chính. Mỗi service nhận có một queue bền riêng (`notification.events`, `feed.events`, `search.events`), xử lý lỗi thì sự kiện vào `dead-letters`. Danh sách sự kiện mỗi service nhận nằm trong consumer của nó (`notification-service/src/consumer.ts`, `feed-service/src/consumer.ts`, `search-service/app/consumer.py`). Các route `POST /internal/events` vẫn còn để gọi thử bằng tay.
 
 Dấu `x` là service có nhận sự kiện đó. Với Notification, cột ghi `type` gửi đi (`remove: true` nghĩa là hoàn tác).
 
@@ -273,9 +273,9 @@ Dấu `x` là service có nhận sự kiện đó. Với Notification, cột ghi
 | `UserDeactivated` | | | x | auth (tắt tài khoản) |
 | `UserBlocked` | | | x | auth |
 | `UserUnblocked` | | | x | auth |
+| `SystemNotice` | `SYSTEM` | | | post (xóa bài, xử lý báo cáo), auth (khóa tài khoản) |
 
 Ghi chú:
-- Notification chỉ nhận sự kiện nằm trong `_TYPES`; Feed trong `_FEED_EVENTS`; Search trong `_SEARCH_EVENTS`.
-- Body gửi sang Notification là `{type, remove, ...}` (khác Feed/Search là `{name, ...}`).
-- `system_notification` (thông báo hệ thống như "bài của bạn đã bị xóa") hiện **chỉ ghi log**, chưa gọi `POST /internal/notifications`.
+- Body mọi sự kiện là `{name, event_id, ...}`; consumer của Notification đổi tên sự kiện thành `type` (cột Notification ở bảng trên).
+- `SystemNotice` (`{user_id, message}`): thông báo hệ thống, do `system_notification` phát. Post phát khi admin xóa bài (gửi tác giả), duyệt báo cáo (gửi tác giả và người báo cáo), bỏ qua báo cáo (gửi người báo cáo); Auth phát khi khóa tài khoản (kèm email). Notification lưu với `kind = SYSTEM` (luôn bật, không gộp) và đẩy qua SSE.
 - Mỗi sự kiện mang `event_id` (UUID, cũng là `message_id` trên RabbitMQ). Consumer ghi id vào bảng `processed_events` trong cùng transaction với thay đổi, nên sự kiện giao lại bị bỏ qua.

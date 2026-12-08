@@ -1,4 +1,4 @@
-"""Thông báo hệ thống tạm ghi log; sự kiện nghiệp vụ phát lên RabbitMQ (xem event_bus.py)."""
+"""Thông báo hệ thống và sự kiện nghiệp vụ đều phát lên RabbitMQ (xem event_bus.py)."""
 import asyncio
 import logging
 import uuid
@@ -10,7 +10,8 @@ log = logging.getLogger("uvicorn.error")
 
 
 def system_notification(user_id: uuid.UUID, message: str) -> None:
-    log.info("[SYSTEM -> %s] %s", user_id, message)
+    """Thông báo SYSTEM cho một người: Notification Service nhận `SystemNotice`, lưu lại và đẩy qua SSE."""
+    publish_event("SystemNotice", user_id=str(user_id), message=message)
 
 
 _tasks: set = set()  # giữ tham chiếu để tác vụ nền không bị thu hồi giữa chừng

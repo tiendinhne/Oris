@@ -83,8 +83,10 @@ Tất cả cần token admin. Lỗi luôn có dạng `{"detail": {"code", "messa
 **Cách hai service phối hợp:** khi admin xóa bài hoặc duyệt báo cáo, Post Service cập nhật `post_db`,
 rồi gọi `POST /admin/moderation-events` bên Auth (chuyển tiếp token của admin) **trước khi commit**.
 Auth lỗi hoặc không chạy thì toàn bộ thay đổi bên Post bị hủy, trả lỗi 502, dữ liệu hai bên không lệch nhau.
-Sau khi commit, Post phát sự kiện lên RabbitMQ (`app/notify.py` → `publish_event`) để Feed và Search cập nhật.
-Riêng thông báo SYSTEM gửi tác giả ("bài của bạn đã bị xóa") và người báo cáo hiện vẫn chỉ ghi ra log (`system_notification`).
+Sau khi commit, Post phát sự kiện lên RabbitMQ (`app/notify.py` → `publish_event`) để Feed và Search cập nhật,
+và phát `SystemNotice` để Notification tạo thông báo SYSTEM: tác giả nhận "Bài viết của bạn đã bị xóa. Lý do: ...",
+người báo cáo nhận kết quả xử lý (duyệt hoặc bỏ qua). Khi tài khoản bị khóa, Auth gửi email kèm thời hạn và lý do,
+đồng thời tạo thông báo SYSTEM để người dùng thấy lại sau khi được mở khóa. Test: [`tests/test_system_notice.py`](tests/test_system_notice.py).
 
 **Kịch bản demo gợi ý:** một người dùng có 3 bài bị admin xóa trong 90 ngày → lần xóa thứ 3 API trả `author_auto_banned: true`
 → trang người dùng thấy họ bị khóa 7 ngày → nhật ký có đủ `DELETE_POST` và `BAN_USER`.
@@ -101,8 +103,8 @@ Cần access token (trừ đăng ký, đăng nhập, xác minh, quên mật kh�
 | Feed 8004 | `GET /feed`, `/feed/explore` · `POST/DELETE /feed/hide/{postId}`, `/feed/mute/{userId}` |
 | Search 8005 | `GET /search/users`, `/search/posts`, `/trending/hashtags` |
 
-**Các service phối hợp bằng sự kiện:** Auth và Post gọi `POST /internal/events` (khóa `X-Internal-Key` = `INTERNAL_API_KEY`) của Notification, Feed, Search
-(`app/notify.py` → `publish_event`). Gửi lỗi chỉ ghi log, không làm hỏng thao tác chính. Feed và Search lấy nội dung bài từ Post qua `POST /posts/batch`.
+**Các service phối hợp bằng sự kiện:** Auth và Post phát sự kiện lên RabbitMQ (exchange `oris.events`, `app/notify.py` → `publish_event`);
+Notification, Feed, Search mỗi service một queue bền, bind theo tên sự kiện. Broker lỗi thì chỉ ghi cảnh báo, không làm hỏng thao tác chính. Feed và Search lấy nội dung bài từ Post qua `POST /posts/batch`.
 
 **Giao diện người dùng** (`user-web/`, http://localhost:5174): đăng ký, xác minh email, đăng nhập, bảng tin Theo dõi / Khám phá, đăng bài, chi tiết bài, trả lời, thích, đăng lại,
 hồ sơ (xem, sửa hồ sơ, theo dõi, danh sách người theo dõi / đang theo dõi), tìm kiếm (tab Bài viết / Người dùng, gõ `#tag` thì mở trang hashtag),

@@ -13,7 +13,8 @@ const TYPES: Record<string, [string, boolean]> = {
 export class EventConsumer implements OnModuleInit {
   constructor(private readonly events: EventsController) {}
   onModuleInit() {
-    void consume('notification.events', Object.keys(TYPES), (m) => {
+    void consume('notification.events', [...Object.keys(TYPES), 'SystemNotice'], (m) => {
+      if (m.name === 'SystemNotice') return this.events.system(m)  // thông báo hệ thống: xóa bài, xử lý báo cáo, khóa
       const [type, remove] = TYPES[m.name]
       return this.events.event({ ...m, type, remove })
     })
