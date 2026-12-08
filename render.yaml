@@ -33,15 +33,15 @@ services:
       - key: REAL_IP_FROM        # đứng sau Vercel và bộ cân bằng tải của Render: lấy IP người dùng từ X-Forwarded-For
         value: 0.0.0.0/0
       - key: AUTH_UPSTREAM
-        value: https://oris-auth.onrender.com
+        value: https://oris-auth-k9wj.onrender.com
       - key: POST_UPSTREAM
-        value: https://oris-post.onrender.com
+        value: https://oris-post-k9wj.onrender.com
       - key: SEARCH_UPSTREAM
-        value: https://oris-search.onrender.com
+        value: https://oris-search-k9wj.onrender.com
       - key: NOTIFICATION_UPSTREAM
-        value: https://oris-notification.onrender.com
+        value: https://oris-notification-k9wj.onrender.com
       - key: FEED_UPSTREAM
-        value: https://oris-feed.onrender.com
+        value: https://oris-feed-k9wj.onrender.com
 
   - type: web
     name: oris-auth
@@ -82,7 +82,7 @@ services:
       - key: RABBITMQ_URL
         sync: false
       - key: AUTH_SERVICE_URL
-        value: https://oris-auth.onrender.com
+        value: https://oris-auth-k9wj.onrender.com
       - key: MEDIA_STORAGE       # Render free không giữ file trên đĩa: lưu ảnh/video vào post_db
         value: db
       - key: VIDEO_MAX_MB        # Neon free chỉ có 0.5 GB
@@ -102,7 +102,7 @@ services:
       - key: RABBITMQ_URL
         sync: false
       - key: POST_SERVICE_URL
-        value: https://oris-post.onrender.com
+        value: https://oris-post-k9wj.onrender.com
 
   - type: web
     name: oris-notification
@@ -118,7 +118,7 @@ services:
       - key: RABBITMQ_URL
         sync: false
       - key: AUTH_URL
-        value: https://oris-auth.onrender.com
+        value: https://oris-auth-k9wj.onrender.com
 
   - type: web
     name: oris-feed
@@ -134,4 +134,4 @@ services:
       - key: RABBITMQ_URL
         sync: false
       - key: POST_SERVICE_URL
-        value: https://oris-post.onrender.com
+        value: https://oris-post-k9wj.onrender.com
