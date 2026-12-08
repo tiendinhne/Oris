@@ -1,0 +1,136 @@
+# Render Blueprint: 5 service + API Gateway, gói free. Hướng dẫn từng bước: docs/deploy-free.md
+#
+# Ngoài Render cần:
+#   - Neon (Postgres free): 5 database auth_db, post_db, notification_db, feed_db, search_db
+#   - CloudAMQP (RabbitMQ free, gói Little Lemur): một chuỗi amqps://... dùng chung cho 5 service
+#   - Brevo (gửi email OTP qua HTTP; Render free chặn cổng SMTP)
+#   - Vercel: user-web và admin-web, chuyển /api/* sang oris-gateway (xem vercel.json trong hai thư mục đó)
+#
+# Biến có `sync: false`: Render hỏi giá trị khi tạo Blueprint lần đầu.
+# Service free không nhận được request qua mạng nội bộ của Render nên các service gọi nhau bằng URL https công khai.
+# Nếu Render đặt URL khác (tên đã có người dùng, thêm hậu tố), sửa các biến *_URL / *_UPSTREAM bên dưới
+# và địa chỉ gateway trong user-web/vercel.json, admin-web/vercel.json.
+
+envVarGroups:
+  - name: oris-shared
+    envVars:
+      - key: JWT_SECRET          # mọi service phải dùng cùng một khóa
+        generateValue: true
+      - key: INTERNAL_API_KEY
+        generateValue: true
+      - key: UPSTREAM_TIMEOUT    # giây; service đích có thể đang ngủ, thức dậy mất 30-60 giây
+        value: "60"
+
+services:
+  - type: web
+    name: oris-gateway
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: gateway
+    healthCheckPath: /gateway-health
+    envVars:
+      - key: REAL_IP_FROM        # đứng sau Vercel và bộ cân bằng tải của Render: lấy IP người dùng từ X-Forwarded-For
+        value: 0.0.0.0/0
+      - key: AUTH_UPSTREAM
+        value: https://oris-auth.onrender.com
+      - key: POST_UPSTREAM
+        value: https://oris-post.onrender.com
+      - key: SEARCH_UPSTREAM
+        value: https://oris-search.onrender.com
+      - key: NOTIFICATION_UPSTREAM
+        value: https://oris-notification.onrender.com
+      - key: FEED_UPSTREAM
+        value: https://oris-feed.onrender.com
+
+  - type: web
+    name: oris-auth
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: auth-service
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: oris-shared
+      - key: DATABASE_URL        # postgresql+asyncpg://USER:PASS@HOST/auth_db?ssl=require  (host KHÔNG có -pooler)
+        sync: false
+      - key: RABBITMQ_URL        # amqps://... của CloudAMQP
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: SMTP_FROM           # người gửi đã xác minh trên Brevo, ví dụ: Oris <ten@gmail.com>
+        sync: false
+      - key: WEB_BASE_URL        # địa chỉ user-web trên Vercel, để link đặt lại mật khẩu trong email bấm được
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD      # đừng dùng Admin@1234 trên bản công khai
+        sync: false
+
+  - type: web
+    name: oris-post
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: post-service
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: oris-shared
+      - key: DATABASE_URL        # postgresql+asyncpg://USER:PASS@HOST/post_db?ssl=require
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      - key: AUTH_SERVICE_URL
+        value: https://oris-auth.onrender.com
+      - key: MEDIA_STORAGE       # Render free không giữ file trên đĩa: lưu ảnh/video vào post_db
+        value: db
+      - key: VIDEO_MAX_MB        # Neon free chỉ có 0.5 GB
+        value: "10"
+
+  - type: web
+    name: oris-search
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: search-service
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: oris-shared
+      - key: DATABASE_URL        # postgresql+asyncpg://USER:PASS@HOST/search_db?ssl=require
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      - key: POST_SERVICE_URL
+        value: https://oris-post.onrender.com
+
+  - type: web
+    name: oris-notification
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: notification-service
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: oris-shared
+      - key: DATABASE_URL        # postgresql://USER:PASS@HOST/notification_db?sslmode=require  (dạng của Node, không có +asyncpg)
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      - key: AUTH_URL
+        value: https://oris-auth.onrender.com
+
+  - type: web
+    name: oris-feed
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: feed-service
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: oris-shared
+      - key: DATABASE_URL        # postgresql://USER:PASS@HOST/feed_db?sslmode=require
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      - key: POST_SERVICE_URL
+        value: https://oris-post.onrender.com

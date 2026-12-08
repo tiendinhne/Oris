@@ -55,7 +55,7 @@ async def search_posts(request: Request, q: str = Query(max_length=100), offset:
     posts = {}
     if ids:
         try:
-            async with httpx.AsyncClient(base_url=settings.post_service_url, timeout=5) as c:
+            async with httpx.AsyncClient(base_url=settings.post_service_url, timeout=settings.upstream_timeout) as c:
                 res = await c.post("/posts/batch", json={"ids": ids}, headers={"Authorization": request.headers["authorization"]})
         except httpx.HTTPError:
             raise api_error(502, "POST_SERVICE_UNAVAILABLE", "Không kết nối được Post Service")

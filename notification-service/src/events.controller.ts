@@ -19,7 +19,9 @@ const ACTION: Record<string, string> = {
 async function followsViaAuth(follower: string, following: string): Promise<boolean> {
   try {
     const res = await fetch(`${process.env.AUTH_URL ?? 'http://auth-service:8000'}/internal/follows/check?follower_id=${follower}&following_id=${following}`, {
-      headers: { 'x-internal-key': process.env.INTERNAL_API_KEY ?? '' }, signal: AbortSignal.timeout(3000),
+      headers: { 'x-internal-key': process.env.INTERNAL_API_KEY ?? '' },
+      // UPSTREAM_TIMEOUT (giây): bản deploy free đặt 60 vì Auth có thể đang ngủ
+      signal: AbortSignal.timeout(Number(process.env.UPSTREAM_TIMEOUT ?? 3) * 1000),
     })
     if (!res.ok) throw new Error(`Auth trả ${res.status}`)
     return Boolean(((await res.json()) as { follows: boolean }).follows)

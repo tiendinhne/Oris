@@ -4,7 +4,8 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, SmallInteger, String, UniqueConstraint, func, text,
+    CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, LargeBinary, SmallInteger, String, UniqueConstraint, func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -190,4 +191,19 @@ class IdempotencyKey(Base):
     request_hash: Mapped[str] = mapped_column(String(64))  # sha256(method + path + body): cùng key khác nội dung -> 422
     status_code: Mapped[int | None] = mapped_column(SmallInteger)
     response_body: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class MediaFile(Base):
+    """Ảnh / video tải lên, lưu ngay trong database khi MEDIA_STORAGE=db (nơi chạy không có ổ đĩa lâu dài, ví dụ Render free).
+
+    MEDIA_STORAGE=disk (mặc định) thì bảng này để trống, file nằm trong thư mục upload_dir.
+    """
+
+    __tablename__ = "media_files"
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)  # "<uuid hex>.<đuôi>", cũng là phần cuối của URL
+    owner_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -4,11 +4,16 @@ import logging
 import smtplib
 import uuid
 from email.message import EmailMessage
+from email.utils import parseaddr
+
+import httpx
 
 from app import event_bus
 from app.config import settings
 
 log = logging.getLogger("uvicorn.error")
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+_tasks: set = set()  # giữ tham chiếu để tác vụ nền không bị thu hồi giữa chừng
 
 
 def system_notification(user_id: uuid.UUID, message: str) -> None:
@@ -28,17 +33,34 @@ def _smtp_send(to: str, subject: str, body: str) -> None:
         log.exception("Không gửi được email tới %s", to)  # mail hỏng không làm hỏng đăng ký / đặt lại mật khẩu
 
 
+async def _brevo_send(to: str, subject: str, body: str) -> None:
+    name, email = parseaddr(settings.smtp_from)
+    sender = {"email": email, **({"name": name} if name else {})}
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            r = await c.post(BREVO_URL, headers={"api-key": settings.brevo_api_key},
+                             json={"sender": sender, "to": [{"email": to}], "subject": subject, "textContent": body})
+        r.raise_for_status()
+    except httpx.HTTPError as e:
+        detail = e.response.text if isinstance(e, httpx.HTTPStatusError) else repr(e)
+        log.error("Không gửi được email tới %s qua Brevo: %s", to, detail)  # mail hỏng không làm hỏng đăng ký
+
+
 def send_email(to: str, subject: str, body: str) -> None:
-    """Có cấu hình SMTP thì gửi thật (chạy nền, không chặn request); không thì chỉ ghi log để lấy mã khi phát triển."""
+    """Có cấu hình Brevo hoặc SMTP thì gửi thật (chạy nền, không chặn request); không thì chỉ ghi log để lấy mã khi phát triển."""
     # example.com/.org/.net là tên miền dành riêng (RFC 2606), dùng cho test và dữ liệu mẫu: gửi thật chỉ tạo thư bị trả về
-    if not settings.smtp_host or to.rsplit("@", 1)[-1].lower() in ("example.com", "example.org", "example.net"):
+    reserved = to.rsplit("@", 1)[-1].lower() in ("example.com", "example.org", "example.net")
+    if reserved or not (settings.brevo_api_key or settings.smtp_host):
         log.info("[EMAIL -> %s] %s | %s", to, subject, body)
+        return
+    if settings.brevo_api_key:
+        log.info("[EMAIL -> %s] %s (đã gửi qua Brevo)", to, subject)
+        task = asyncio.create_task(_brevo_send(to, subject, body))
+        _tasks.add(task)
+        task.add_done_callback(_tasks.discard)
         return
     log.info("[EMAIL -> %s] %s (đã gửi qua SMTP)", to, subject)
     asyncio.get_running_loop().run_in_executor(None, _smtp_send, to, subject, body)
-
-
-_tasks: set = set()  # giữ tham chiếu để tác vụ nền không bị thu hồi giữa chừng
 
 
 def publish_event(name: str, **payload) -> None:

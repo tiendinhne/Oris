@@ -17,6 +17,8 @@ docker compose up --build
 Sau khi pull mà service Node báo `Cannot find module ...` (thêm thư viện mới, ví dụ `amqplib`): Compose đang dùng lại volume
 `node_modules` cũ, chạy `docker compose up -d --build -V` để tạo lại.
 
+Deploy miễn phí lên Internet (Vercel + Render + Neon + CloudAMQP + Brevo, không cần thẻ): [`docs/deploy-free.md`](docs/deploy-free.md).
+
 ## Dữ liệu và tài khoản admin
 
 Bảng được tạo tự động khi service khởi động (`alembic upgrade head`). Database bắt đầu **trống**; chỉ có một tài khoản admin

@@ -34,6 +34,6 @@ async function bootstrap() {
     .addTag('system', 'Kiểm tra trạng thái service')
     .build()
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, config))
-  await app.listen(3000, '0.0.0.0')
+  await app.listen(Number(process.env.PORT ?? 3000), '0.0.0.0') // Render tự đặt PORT
 }
 bootstrap()

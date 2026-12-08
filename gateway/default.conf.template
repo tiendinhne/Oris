@@ -1,0 +1,75 @@
+# API Gateway: một cổng vào, định tuyến /api/<service>/... tới từng service,
+# gắn X-Request-ID để lần theo một request qua nhiều service, giới hạn tần suất, ghi log truy cập.
+#
+# Đây là template của image nginx: lúc khởi động, ${TÊN_BIẾN} được thay bằng biến môi trường (xem Dockerfile)
+# rồi ghi ra /etc/nginx/conf.d/default.conf. Biến của nginx viết $ten (không có ngoặc nhọn) nên không bị thay.
+#   - Local (docker compose): *_UPSTREAM là http://<tên service>:<cổng> trong mạng Docker.
+#   - Render: *_UPSTREAM là https://<service>.onrender.com (xem render.yaml).
+log_format oris '$remote_addr rid=$request_id "$request" $status ${request_time}s upstream=$upstream_addr';
+access_log /dev/stdout oris;
+
+# 20 request/giây mỗi IP, cho phép đột biến 40 (đăng nhập dò mật khẩu đã có khóa riêng ở Auth)
+limit_req_zone $binary_remote_addr zone=perip:10m rate=20r/s;
+
+map $http_x_request_id $rid { default $http_x_request_id; "" $request_id; }
+
+server {
+    listen ${PORT};
+    # DNS lấy từ /etc/resolv.conf của container (Docker: 127.0.0.11). Dùng biến $u trong proxy_pass để nginx
+    # phân giải tên lúc có request, không chết khi service chưa lên.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    limit_req zone=perip burst=40 nodelay;
+    limit_req_status 429;
+
+    # Đứng sau proxy khác (Vercel, bộ cân bằng tải của Render) thì lấy IP thật của người dùng từ X-Forwarded-For
+    # để giới hạn tần suất theo từng người. Local đặt 127.0.0.1/32 nên header này bị bỏ qua.
+    set_real_ip_from ${REAL_IP_FROM};
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+
+    # Host gửi sang service là host của chính service đó (bắt buộc với onrender.com, nơi định tuyến theo Host)
+    proxy_set_header Host $proxy_host;
+    proxy_ssl_server_name on;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Request-ID $rid;
+    proxy_hide_header X-Request-ID;  # service cũng trả header này, chỉ giữ bản của Gateway
+    add_header X-Request-ID $rid always;
+    client_max_body_size 10m;
+    # Service trên Render free ngủ sau 15 phút, lần gọi đầu chờ nó thức dậy (khoảng 30-60 giây)
+    proxy_connect_timeout 75s;
+    proxy_read_timeout 90s;
+
+    location /gateway-health { return 200 '{"gateway":"ok"}'; default_type application/json; }
+
+    # /internal/* chỉ dành cho service gọi nhau, không mở ra ngoài
+    location ~ ^/api/[a-z]+/internal/ { return 404; }
+
+    # Bỏ tiền tố bằng rewrite rồi proxy_pass không kèm đường dẫn: nginx tự mã hóa lại URI.
+    # (Ghép $1 vào proxy_pass sẽ gửi đường dẫn đã giải mã: /hashtags/c%C3%A0phe thành "càphe", "a%20b" thành "a b"
+    #  -> service trả 400 Invalid HTTP request.)
+    # Luồng SSE: không đệm, giữ kết nối lâu (Notification gửi ping mỗi 25 giây)
+    location = /api/notification/notifications/stream {
+        set $u ${NOTIFICATION_UPSTREAM};
+        rewrite ^/api/notification(/.*)$ $1 break;
+        proxy_pass $u;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+    }
+
+    # Tải ảnh / video lên: cho phép body lớn hơn mức chung (video tối đa 50 MB), chỉ riêng đường này
+    location = /api/post/media {
+        client_max_body_size 55m;
+        set $u ${POST_UPSTREAM};
+        rewrite ^/api/post(/.*)$ $1 break;
+        proxy_pass $u;
+    }
+
+    location /api/auth/         { set $u ${AUTH_UPSTREAM};         rewrite ^/api/auth(/.*)$ $1 break;         proxy_pass $u; }
+    location /api/post/         { set $u ${POST_UPSTREAM};         rewrite ^/api/post(/.*)$ $1 break;         proxy_pass $u; }
+    location /api/search/       { set $u ${SEARCH_UPSTREAM};       rewrite ^/api/search(/.*)$ $1 break;       proxy_pass $u; }
+    location /api/notification/ { set $u ${NOTIFICATION_UPSTREAM}; rewrite ^/api/notification(/.*)$ $1 break; proxy_pass $u; }
+    location /api/feed/         { set $u ${FEED_UPSTREAM};         rewrite ^/api/feed(/.*)$ $1 break;         proxy_pass $u; }
+}
