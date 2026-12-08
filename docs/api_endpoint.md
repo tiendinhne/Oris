@@ -56,15 +56,13 @@ Mỗi trang 20 mục (riêng `GET /notifications` mặc định 20, tối đa 10
 
 Lưu ý: `GET /posts/{post_id}/likes` dùng tên `cursor` / `next_cursor` nhưng giá trị thực chất là **offset dạng chuỗi** (ví dụ `"20"`). Cứ gửi lại `next_cursor` nhận được là đúng.
 
-### 1.4 OTP giả (tạm thời)
+### 1.4 OTP xác minh email
 
-Mã OTP xác minh email là **6 số ngẫu nhiên gửi qua email** (cần `SMTP_*` trong `.env`; chưa cấu hình thì chỉ ghi log). Biến `MOCK_OTP=1234` chỉ dùng khi chạy pytest/seed/CI. Mã hết hạn sau 10 phút, nhập sai 5 lần thì phải gửi lại.
+Mã OTP xác minh email là **6 số ngẫu nhiên gửi qua email** (cần `SMTP_*` trong `.env`). Chưa cấu hình SMTP, hoặc email thuộc `example.com/.org/.net` (tên miền dành cho test), thì mã chỉ ghi vào log: `docker compose logs auth-service` (dòng `[EMAIL -> ...]`). Biến `MOCK_OTP=1234` chỉ dùng khi chạy pytest/seed/CI. Mã hết hạn sau 10 phút, nhập sai 5 lần thì phải gửi lại.
 
-### 1.5 Sai lệch đã biết giữa README và code
+Thông tin người đang đăng nhập lấy bằng `GET /auth/me`; không có `GET /users/me` (`/users/me` chỉ có `PATCH`, `DELETE`, `GET /users/me/blocks`, `GET /users/me/relations`, `POST /users/me/password`).
 
-README nhắc `GET /users/me`, nhưng **không có route này**. Thông tin người đang đăng nhập lấy bằng `GET /auth/me` (auth-service). `/users/me` chỉ tồn tại với các method khác: `PATCH`, `DELETE`, `GET /users/me/blocks`, `GET /users/me/relations`, `POST /users/me/password`.
-
-### 1.6 Tổng quan số lượng
+### 1.5 Tổng quan số lượng
 
 | Service | Số endpoint |
 |---|---|
@@ -79,7 +77,7 @@ README nhắc `GET /users/me`, nhưng **không có route này**. Thông tin ngư
 
 ---
 
-### 1.7 Idempotency-Key (chống gửi trùng)
+### 1.6 Idempotency-Key (chống gửi trùng)
 
 Các API ghi sau nhận header tùy chọn `Idempotency-Key` (1–100 ký tự, nên dùng UUID): `POST /posts`, `POST /posts/{post_id}/replies`,
 `POST /posts/{post_id}/report`, `DELETE /admin/posts/{post_id}`, `POST /admin/reports/{case_id}/approve` (post-service).
@@ -252,7 +250,7 @@ Lưu ý: path của feed-service dùng `postId` / `userId` (camelCase), khác ki
 
 ## 7. Sự kiện nội bộ (`publish_event`)
 
-auth-service và post-service gọi `publish_event(tên, ...)` sau mỗi thao tác chính. Hàm này gửi `POST /internal/events` (kèm `X-Internal-Key`) sang các service nhận, **không chờ kết quả**: lỗi chỉ ghi log, không làm hỏng thao tác chính. Nếu chưa đặt `INTERNAL_API_KEY` thì chỉ ghi log. Bảng lấy từ `_TYPES`, `_FEED_EVENTS`, `_SEARCH_EVENTS` trong `auth-service/app/notify.py` (post-service có bản giống hệt).
+auth-service và post-service gọi `publish_event(tên, ...)` sau mỗi thao tác chính. Hàm này phát sự kiện lên RabbitMQ (exchange topic `oris.events`, routing key = tên sự kiện), **không chờ kết quả**: broker lỗi chỉ ghi cảnh báo, không làm hỏng thao tác chính. Mỗi service nhận có một queue bền riêng (`notification.events`, `feed.events`, `search.events`), xử lý lỗi thì sự kiện vào `dead-letters`. Danh sách sự kiện mỗi service nhận nằm trong consumer của nó (`notification-service/src/consumer.ts`, `feed-service/src/consumer.ts`, `search-service/app/consumer.py`). Các route `POST /internal/events` vẫn còn để gọi thử bằng tay.
 
 Dấu `x` là service có nhận sự kiện đó. Với Notification, cột ghi `type` gửi đi (`remove: true` nghĩa là hoàn tác).
 
@@ -275,9 +273,9 @@ Dấu `x` là service có nhận sự kiện đó. Với Notification, cột ghi
 | `UserDeactivated` | | | x | auth (tắt tài khoản) |
 | `UserBlocked` | | | x | auth |
 | `UserUnblocked` | | | x | auth |
+| `SystemNotice` | `SYSTEM` | | | post (xóa bài, xử lý báo cáo), auth (khóa tài khoản) |
 
 Ghi chú:
-- Notification chỉ nhận sự kiện nằm trong `_TYPES`; Feed trong `_FEED_EVENTS`; Search trong `_SEARCH_EVENTS`.
-- Body gửi sang Notification là `{type, remove, ...}` (khác Feed/Search là `{name, ...}`).
-- `system_notification` (thông báo hệ thống như "bài của bạn đã bị xóa") hiện **chỉ ghi log**, chưa gọi `POST /internal/notifications`.
+- Body mọi sự kiện là `{name, event_id, ...}`; consumer của Notification đổi tên sự kiện thành `type` (cột Notification ở bảng trên).
+- `SystemNotice` (`{user_id, message}`): thông báo hệ thống, do `system_notification` phát. Post phát khi admin xóa bài (gửi tác giả), duyệt báo cáo (gửi tác giả và người báo cáo), bỏ qua báo cáo (gửi người báo cáo); Auth phát khi khóa tài khoản (kèm email). Notification lưu với `kind = SYSTEM` (luôn bật, không gộp) và đẩy qua SSE.
 - Mỗi sự kiện mang `event_id` (UUID, cũng là `message_id` trên RabbitMQ). Consumer ghi id vào bảng `processed_events` trong cùng transaction với thay đổi, nên sự kiện giao lại bị bỏ qua.
