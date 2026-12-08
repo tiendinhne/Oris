@@ -132,8 +132,8 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
           </div>
           {p.content && <p className="post-text"><Content text={p.content} hashtags={p.hashtags ?? []} /></p>}
           {images.length > 0 && (
-            <div className="media-grid" style={{ gridTemplateColumns: images.length > 1 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', maxWidth: images.length > 1 ? '100%' : 280 }}>
-              {images.map((m) => <img key={m.url} src={m.url} alt="Ảnh đính kèm" loading="lazy" decoding="async" style={{ aspectRatio: '3 / 4', objectFit: 'cover', width: '100%', borderRadius: 12 }} />)}
+            <div className="media-grid" style={{ gridTemplateColumns: images.length > 1 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', maxWidth: images.length > 1 ? '100%' : 420 }}>
+              {images.map((m) => <img key={m.url} src={m.url} alt="Ảnh đính kèm" loading="lazy" decoding="async" style={images.length > 1 ? { aspectRatio: '1 / 1', objectFit: 'cover', width: '100%', borderRadius: 12 } : { width: '100%', height: 'auto', maxHeight: 520, objectFit: 'contain', borderRadius: 12, background: '#f1f3f9' }} />)}
             </div>
           )}
           {video && <video src={video.url} controls preload="metadata" style={{ width: 240, maxWidth: '100%', aspectRatio: '3 / 4', borderRadius: 12, background: '#15171b' }} />}
