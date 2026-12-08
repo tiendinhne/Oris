@@ -46,16 +46,37 @@ async def _brevo_send(to: str, subject: str, body: str) -> None:
         log.error("Không gửi được email tới %s qua Brevo: %s", to, detail)  # mail hỏng không làm hỏng đăng ký
 
 
+async def _webhook_send(to: str, subject: str, body: str) -> None:
+    """Gửi qua Web App Google Apps Script (deploy/apps-script/Code.gs): script dùng Gmail của chủ tài khoản để gửi."""
+    payload = {"secret": settings.email_webhook_secret, "to": to, "subject": subject, "body": body,
+               "name": parseaddr(settings.smtp_from)[0] or "Oris"}
+    try:
+        # Apps Script trả 302 sang script.googleusercontent.com, nơi có kết quả: phải đi theo chuyển hướng
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+            r = await c.post(settings.email_webhook_url, json=payload)
+        r.raise_for_status()
+        result = r.json()
+    except (httpx.HTTPError, ValueError) as e:
+        log.error("Không gửi được email tới %s qua Apps Script: %r", to, e)
+        return
+    if not result.get("ok"):  # Apps Script luôn trả 200, lỗi nằm trong trường "error"
+        log.error("Không gửi được email tới %s qua Apps Script: %s", to, result.get("error"))
+
+
 def send_email(to: str, subject: str, body: str) -> None:
-    """Có cấu hình Brevo hoặc SMTP thì gửi thật (chạy nền, không chặn request); không thì chỉ ghi log để lấy mã khi phát triển."""
+    """Có cấu hình gửi mail thì gửi thật (chạy nền, không chặn request); không thì chỉ ghi log để lấy mã khi phát triển.
+
+    Thứ tự ưu tiên: EMAIL_WEBHOOK_URL (Apps Script), BREVO_API_KEY, rồi SMTP_HOST.
+    """
     # example.com/.org/.net là tên miền dành riêng (RFC 2606), dùng cho test và dữ liệu mẫu: gửi thật chỉ tạo thư bị trả về
     reserved = to.rsplit("@", 1)[-1].lower() in ("example.com", "example.org", "example.net")
-    if reserved or not (settings.brevo_api_key or settings.smtp_host):
+    if reserved or not (settings.email_webhook_url or settings.brevo_api_key or settings.smtp_host):
         log.info("[EMAIL -> %s] %s | %s", to, subject, body)
         return
-    if settings.brevo_api_key:
-        log.info("[EMAIL -> %s] %s (đã gửi qua Brevo)", to, subject)
-        task = asyncio.create_task(_brevo_send(to, subject, body))
+    if settings.email_webhook_url or settings.brevo_api_key:
+        via, send = ("Apps Script", _webhook_send) if settings.email_webhook_url else ("Brevo", _brevo_send)
+        log.info("[EMAIL -> %s] %s (đã gửi qua %s)", to, subject, via)
+        task = asyncio.create_task(send(to, subject, body))
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
         return

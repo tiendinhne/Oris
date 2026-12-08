@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     smtp_from: str = ""  # người gửi, dạng "Oris <ten@gmail.com>"; dùng cho cả SMTP lẫn Brevo
     # Gửi mail qua HTTP API của Brevo (cổng 443). Dùng khi nơi chạy chặn cổng SMTP (Render free). Có giá trị thì ưu tiên hơn SMTP.
     brevo_api_key: str = ""
+    # Gửi mail qua Web App Google Apps Script (deploy/apps-script/Code.gs), dùng Gmail của bạn. Ưu tiên cao nhất.
+    email_webhook_url: str = ""
+    email_webhook_secret: str = ""  # phải trùng WEBHOOK_SECRET trong Script properties của Apps Script
     web_base_url: str = "http://localhost:5174"  # gốc địa chỉ user-web, để link trong email bấm được
     internal_api_key: str = ""
     rabbitmq_url: str = "amqp://guest:guest@rabbitmq:5672/"

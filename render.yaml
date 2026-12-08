@@ -3,7 +3,7 @@
 # Ngoài Render cần:
 #   - Neon (Postgres free): 5 database auth_db, post_db, notification_db, feed_db, search_db
 #   - CloudAMQP (RabbitMQ free, gói Little Lemur): một chuỗi amqps://... dùng chung cho 5 service
-#   - Brevo (gửi email OTP qua HTTP; Render free chặn cổng SMTP)
+#   - Google Apps Script (deploy/apps-script/Code.gs): gửi email OTP bằng Gmail qua HTTPS, vì Render free chặn cổng SMTP
 #   - Vercel: user-web và admin-web, chuyển /api/* sang oris-gateway (xem vercel.json trong hai thư mục đó)
 #
 # Biến có `sync: false`: Render hỏi giá trị khi tạo Blueprint lần đầu.
@@ -56,10 +56,11 @@ services:
         sync: false
       - key: RABBITMQ_URL        # amqps://... của CloudAMQP
         sync: false
-      - key: BREVO_API_KEY
+      - key: EMAIL_WEBHOOK_URL   # link Web App của Apps Script (https://script.google.com/macros/s/.../exec)
         sync: false
-      - key: SMTP_FROM           # người gửi đã xác minh trên Brevo, ví dụ: Oris <ten@gmail.com>
+      - key: EMAIL_WEBHOOK_SECRET  # trùng WEBHOOK_SECRET trong Script properties của Apps Script
         sync: false
+      # Dùng Brevo thay Apps Script: thêm BREVO_API_KEY và SMTP_FROM trong tab Environment của oris-auth
       - key: WEB_BASE_URL        # địa chỉ user-web trên Vercel, để link đặt lại mật khẩu trong email bấm được
         sync: false
       - key: ADMIN_EMAIL
@@ -112,7 +113,7 @@ services:
     healthCheckPath: /health
     envVars:
       - fromGroup: oris-shared
-      - key: DATABASE_URL        # postgresql://USER:PASS@HOST/notification_db?sslmode=require  (dạng của Node, không có +asyncpg)
+      - key: DATABASE_URL        # postgresql://USER:PASS@HOST/notification_db?sslmode=verify-full  (dạng của Node, không có +asyncpg)
         sync: false
       - key: RABBITMQ_URL
         sync: false
@@ -128,7 +129,7 @@ services:
     healthCheckPath: /health
     envVars:
       - fromGroup: oris-shared
-      - key: DATABASE_URL        # postgresql://USER:PASS@HOST/feed_db?sslmode=require
+      - key: DATABASE_URL        # postgresql://USER:PASS@HOST/feed_db?sslmode=verify-full
         sync: false
       - key: RABBITMQ_URL
         sync: false

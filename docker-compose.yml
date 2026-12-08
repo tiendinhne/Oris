@@ -50,6 +50,8 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}   # có giá trị thì gửi mail qua HTTP API của Brevo thay cho SMTP
+      EMAIL_WEBHOOK_URL: ${EMAIL_WEBHOOK_URL:-}         # Web App Apps Script (deploy/apps-script/Code.gs), ưu tiên hơn Brevo/SMTP
+      EMAIL_WEBHOOK_SECRET: ${EMAIL_WEBHOOK_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy
