@@ -56,15 +56,13 @@ Mỗi trang 20 mục (riêng `GET /notifications` mặc định 20, tối đa 10
 
 Lưu ý: `GET /posts/{post_id}/likes` dùng tên `cursor` / `next_cursor` nhưng giá trị thực chất là **offset dạng chuỗi** (ví dụ `"20"`). Cứ gửi lại `next_cursor` nhận được là đúng.
 
-### 1.4 OTP giả (tạm thời)
+### 1.4 OTP xác minh email
 
-Mã OTP xác minh email là **6 số ngẫu nhiên gửi qua email** (cần `SMTP_*` trong `.env`; chưa cấu hình thì chỉ ghi log). Biến `MOCK_OTP=1234` chỉ dùng khi chạy pytest/seed/CI. Mã hết hạn sau 10 phút, nhập sai 5 lần thì phải gửi lại.
+Mã OTP xác minh email là **6 số ngẫu nhiên gửi qua email** (cần `SMTP_*` trong `.env`). Chưa cấu hình SMTP, hoặc email thuộc `example.com/.org/.net` (tên miền dành cho test), thì mã chỉ ghi vào log: `docker compose logs auth-service` (dòng `[EMAIL -> ...]`). Biến `MOCK_OTP=1234` chỉ dùng khi chạy pytest/seed/CI. Mã hết hạn sau 10 phút, nhập sai 5 lần thì phải gửi lại.
 
-### 1.5 Sai lệch đã biết giữa README và code
+Thông tin người đang đăng nhập lấy bằng `GET /auth/me`; không có `GET /users/me` (`/users/me` chỉ có `PATCH`, `DELETE`, `GET /users/me/blocks`, `GET /users/me/relations`, `POST /users/me/password`).
 
-README nhắc `GET /users/me`, nhưng **không có route này**. Thông tin người đang đăng nhập lấy bằng `GET /auth/me` (auth-service). `/users/me` chỉ tồn tại với các method khác: `PATCH`, `DELETE`, `GET /users/me/blocks`, `GET /users/me/relations`, `POST /users/me/password`.
-
-### 1.6 Tổng quan số lượng
+### 1.5 Tổng quan số lượng
 
 | Service | Số endpoint |
 |---|---|
@@ -79,7 +77,7 @@ README nhắc `GET /users/me`, nhưng **không có route này**. Thông tin ngư
 
 ---
 
-### 1.7 Idempotency-Key (chống gửi trùng)
+### 1.6 Idempotency-Key (chống gửi trùng)
 
 Các API ghi sau nhận header tùy chọn `Idempotency-Key` (1–100 ký tự, nên dùng UUID): `POST /posts`, `POST /posts/{post_id}/replies`,
 `POST /posts/{post_id}/report`, `DELETE /admin/posts/{post_id}`, `POST /admin/reports/{case_id}/approve` (post-service).
