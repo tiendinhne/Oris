@@ -1,7 +1,7 @@
 """bookmarks
 
 Revision ID: b2d0de000003
-Revises: b2d0de000002
+Revises: c3e1a0000003
 Create Date: 2026-12-09 14:00:00
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 revision: str = 'b2d0de000003'
-down_revision: Union[str, Sequence[str], None] = 'b2d0de000002'
+down_revision: Union[str, Sequence[str], None] = 'c3e1a0000003'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
