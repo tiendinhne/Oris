@@ -15,11 +15,11 @@ from app.clients import auth_client
 from app.database import get_db
 from app.errors import api_error
 from app.models import (
-    CaseStatus, Hashtag, Like, Mention, Post, PostHashtag, PostMedia, Repost, Report, ReportCase, ReplyPermission,
+    Bookmark, CaseStatus, Hashtag, Like, Mention, Post, PostHashtag, PostMedia, Repost, Report, ReportCase, ReplyPermission,
     Visibility,
 )
 from app.notify import publish_event
-from app.pagination import PAGE_SIZE, keyset_filter, page
+from app.pagination import PAGE_SIZE, encode_cursor, keyset_filter, page
 from app.schemas import (
     CreatePostRequest, MediaOut, PostListPage, PostOut, ReportRequest, UpdatePostRequest, UserCard, UserListPage,
 )
@@ -70,6 +70,7 @@ async def _to_out(db: AsyncSession, me: CurrentUser, posts: list[Post]) -> list[
         tags.setdefault(pid, []).append(name)
     liked = set(await db.scalars(select(Like.post_id).where(Like.user_id == me.id, Like.post_id.in_(ids))))
     reposted = set(await db.scalars(select(Repost.post_id).where(Repost.user_id == me.id, Repost.post_id.in_(ids))))
+    saved = set(await db.scalars(select(Bookmark.post_id).where(Bookmark.user_id == me.id, Bookmark.post_id.in_(ids))))
     out = []
     for p in posts:
         a = authors.get(p.author_id, {})
@@ -79,7 +80,7 @@ async def _to_out(db: AsyncSession, me: CurrentUser, posts: list[Post]) -> list[
             parent_id=p.parent_id, root_id=p.root_id, content=p.content, visibility=p.visibility.value,
             reply_permission=p.reply_permission.value, media=media.get(p.id, []), hashtags=tags.get(p.id, []),
             like_count=p.like_count, reply_count=p.reply_count, repost_count=p.repost_count,
-            liked_by_me=p.id in liked, reposted_by_me=p.id in reposted, is_mine=p.author_id == me.id,
+            liked_by_me=p.id in liked, reposted_by_me=p.id in reposted, bookmarked_by_me=p.id in saved, pinned=p.pinned_at is not None, is_mine=p.author_id == me.id,
             created_at=p.created_at, edited_at=p.edited_at,
         ))
     return out
@@ -151,7 +152,27 @@ async def posts_by_user(username: str, replies: bool = False, cursor: str | None
         raise api_error(404, "USER_NOT_FOUND", "Không tìm thấy người dùng")
     uid = next(iter(found))
     stmt = select(Post).where(Post.author_id == uid, Post.parent_id.is_not(None) if replies else Post.parent_id.is_(None))
-    return await _list(db, me, stmt, cursor)
+    if replies:
+        return await _list(db, me, stmt, cursor)
+    # Bài ghim luôn nằm đầu trang đầu tiên; các trang sau chỉ có bài không ghim
+    result = await _list(db, me, stmt.where(Post.pinned_at.is_(None)), cursor)
+    if not cursor:
+        pinned = await db.scalar(_visible_to(select(Post).where(Post.author_id == uid, Post.pinned_at.is_not(None))
+                                             .order_by(Post.pinned_at.desc()).limit(1), me, await _hidden(me)))
+        if pinned:
+            result.items = await _to_out(db, me, [pinned]) + result.items
+    return result
+
+
+@router.get("/posts/bookmarks", summary="Danh sách bài viết đã lưu của tôi", response_model=PostListPage)
+async def my_bookmarks(cursor: str | None = None, me: CurrentUser = Depends(get_current_user),
+                       db: AsyncSession = Depends(get_db)):
+    """Lưu gần nhất lên đầu; cursor là (lúc lưu, id bài)."""
+    stmt = _visible_to(select(Post, Bookmark.created_at).join(Bookmark, Bookmark.post_id == Post.id)
+                       .where(Bookmark.user_id == me.id), me, await _hidden(me))
+    rows = (await db.execute(keyset_filter(stmt, Bookmark.created_at, Post.id, cursor))).all()
+    nxt = encode_cursor(rows[PAGE_SIZE - 1][1], rows[PAGE_SIZE - 1][0].id) if len(rows) > PAGE_SIZE else None
+    return PostListPage(items=await _to_out(db, me, [r[0] for r in rows[:PAGE_SIZE]]), next_cursor=nxt)
 
 
 @router.get("/hashtags/{name}/posts", summary="Danh sách bài viết theo hashtag", response_model=PostListPage)
@@ -283,6 +304,43 @@ async def repost(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user)
 @router.delete("/posts/{post_id}/repost", summary="Hủy đăng lại bài viết", response_model=PostOut)
 async def unrepost(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await _toggle(db, me, post_id, Repost, "repost_count", False)
+
+
+@router.post("/posts/{post_id}/bookmark", summary="Lưu bài viết", response_model=PostOut)
+async def bookmark(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    post = await _get_visible(db, me, post_id)
+    await db.execute(insert(Bookmark).values(user_id=me.id, post_id=post.id).on_conflict_do_nothing())
+    await db.commit()
+    return (await _to_out(db, me, [post]))[0]
+
+
+@router.delete("/posts/{post_id}/bookmark", summary="Bỏ lưu bài viết", response_model=PostOut)
+async def unbookmark(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    post = await _get_visible(db, me, post_id)
+    await db.execute(Bookmark.__table__.delete().where(Bookmark.user_id == me.id, Bookmark.post_id == post.id))
+    await db.commit()
+    return (await _to_out(db, me, [post]))[0]
+
+
+async def _set_pin(db: AsyncSession, me: CurrentUser, post_id: uuid.UUID, on: bool) -> PostOut:
+    post = await _get_visible(db, me, post_id)
+    if post.author_id != me.id or post.parent_id is not None:
+        raise api_error(403, "CANNOT_PIN", "Chỉ ghim được bài gốc của chính mình")
+    if on:  # mỗi người một bài ghim: gỡ bài ghim cũ
+        await db.execute(update(Post).where(Post.author_id == me.id, Post.pinned_at.is_not(None)).values(pinned_at=None))
+    post.pinned_at = _now() if on else None
+    await db.commit()
+    return (await _to_out(db, me, [post]))[0]
+
+
+@router.post("/posts/{post_id}/pin", summary="Ghim bài lên trang cá nhân", response_model=PostOut)
+async def pin(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await _set_pin(db, me, post_id, True)
+
+
+@router.delete("/posts/{post_id}/pin", summary="Bỏ ghim bài viết", response_model=PostOut)
+async def unpin(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await _set_pin(db, me, post_id, False)
 
 
 @router.get("/posts/{post_id}/likes", summary="Danh sách người đã thích bài viết", response_model=UserListPage)

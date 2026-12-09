@@ -1,0 +1,7 @@
+# Chồng lên docker-compose.yml để chạy pytest: bật OTP giả 1234 cho auth-service.
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml up -d auth-service
+# Chạy xong, trả về OTP thật:  docker compose up -d auth-service
+services:
+  auth-service:
+    environment:
+      MOCK_OTP: "1234"

@@ -157,6 +157,8 @@ class PostOut(BaseModel):
     repost_count: int
     liked_by_me: bool
     reposted_by_me: bool
+    bookmarked_by_me: bool = False
+    pinned: bool = False
     is_mine: bool
     created_at: datetime
     edited_at: datetime | None

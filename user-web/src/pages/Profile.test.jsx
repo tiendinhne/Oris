@@ -9,7 +9,7 @@ vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
-    userApi: { profile: vi.fn(), follow: vi.fn(), update: vi.fn(), block: vi.fn() },
+    userApi: { suggestions: vi.fn(), profile: vi.fn(), follow: vi.fn(), update: vi.fn(), block: vi.fn() },
     postApi: { byUser: vi.fn(), like: vi.fn(), repost: vi.fn() },
     miscApi: { trending: vi.fn(), unread: vi.fn() },
   }
@@ -49,6 +49,7 @@ beforeEach(() => {
   postApi.byUser.mockResolvedValue({ items: [postOf('p1', 'Bài đầu tiên')], next_cursor: null })
   reloadMe.mockResolvedValue(undefined)
   miscApi.trending.mockResolvedValue([]) // Trending nằm trong Shell
+  userApi.suggestions.mockResolvedValue([])
 })
 
 describe('Profile', () => {

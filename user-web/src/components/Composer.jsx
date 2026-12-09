@@ -90,7 +90,7 @@ export default function Composer({ me, onCreated }) {
 
   return (
     <form className="card composer" onSubmit={publish}>
-      <Avatar name={me.display_name} size={36} />
+      <Avatar name={me.display_name} url={me.avatar_url} size={36} />
       <div className="col grow">
         <label htmlFor="compose" className="sr-only">Nội dung bài viết</label>
         <textarea id="compose" rows={2} maxLength={500} placeholder={`Có gì mới, ${me.display_name}?`}

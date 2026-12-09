@@ -8,7 +8,7 @@ import { searchApi, userApi, miscApi } from '../api'
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal()),
   searchApi: { posts: vi.fn(), users: vi.fn() },
-  userApi: { relations: vi.fn(), follow: vi.fn() },
+  userApi: { suggestions: vi.fn(), relations: vi.fn(), follow: vi.fn() },
   miscApi: { trending: vi.fn(), unread: vi.fn() },
 }))
 const me = { id: 'u1', username: 'minhanh', display_name: 'Minh Anh' }
@@ -33,6 +33,7 @@ beforeEach(() => {
   searchApi.users.mockResolvedValue({ items: [user('u2', 'thuha')], next_offset: null })
   userApi.relations.mockResolvedValue({ following: [] })
   miscApi.trending.mockResolvedValue([])
+  userApi.suggestions.mockResolvedValue([])
 })
 
 describe('Search', () => {
