@@ -12,7 +12,7 @@ const route = (name, port) => GW ? { target: GW, changeOrigin: true } : ({
 
 export default defineConfig({
   plugins: [react()],
-  test: { environment: 'jsdom', setupFiles: './src/test/setup.js' },
+  test: { environment: 'jsdom', setupFiles: './src/test/setup.js', testTimeout: 15000 }, // jsdom + userEvent chậm khi chạy song song nhiều file
   server: {
     port: 5174,
     watch: { usePolling: true }, // usePolling: Docker trên Windows không báo sự kiện đổi file

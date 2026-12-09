@@ -5,7 +5,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -109,7 +109,7 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/verify-email", summary="Xác minh email bằng OTP và đăng nhập", response_model=TokenResponse)
-async def verify_email(body: VerifyEmailRequest, db: AsyncSession = Depends(get_db)):
+async def verify_email(body: VerifyEmailRequest, request: Request, db: AsyncSession = Depends(get_db)):
     """Xác minh xong thì đăng nhập luôn."""
     bad = api_error(400, "INVALID_OTP", "Mã không đúng hoặc đã hết hạn")
     user = await db.scalar(select(User).where(User.email == body.email.strip().lower()))
@@ -127,7 +127,7 @@ async def verify_email(body: VerifyEmailRequest, db: AsyncSession = Depends(get_
         await db.commit()
         raise bad
     otp.used_at, user.status = _now(), UserStatus.ACTIVE
-    tokens = await _issue_tokens(db, user)
+    tokens = await _issue_tokens(db, user, request)
     await db.commit()
     publish_event("UserIndexed", user_id=str(user.id), username=user.username, display_name=user.display_name,
                   avatar_url=user.avatar_url, status="ACTIVE")

@@ -61,6 +61,8 @@ class Post(Base):
     like_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     reply_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     repost_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    quote_of_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("posts.id"), index=True)  # bài trích dẫn: bài gốc được trích
+    poll_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # có giá trị = bài có khảo sát
     pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # bài ghim trên trang cá nhân (tối đa 1 bài / người)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # BR-PO1-05: sửa trong 15 phút
     removed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # ref admin, null nếu không bị admin xóa
@@ -185,6 +187,29 @@ class Bookmark(Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # ref auth_db.users
     post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PollOption(Base):
+    """Một lựa chọn của khảo sát; vote_count lưu sẵn như like_count."""
+
+    __tablename__ = "poll_options"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(String(60))
+    position: Mapped[int] = mapped_column(SmallInteger, default=0)
+    vote_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class PollVote(Base):
+    """Mỗi người bình chọn một lần cho mỗi khảo sát (khóa chính ghép), không đổi được lựa chọn."""
+
+    __tablename__ = "poll_votes"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # ref auth_db.users
+    post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    option_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("poll_options.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

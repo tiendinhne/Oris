@@ -4,6 +4,7 @@ import { idempotencyKeys, postApi } from '../api'
 import { useAuth } from '../auth'
 import Avatar from '../components/Avatar'
 import { Icon } from '../components/Icons'
+import MentionTextarea from '../components/MentionTextarea'
 import Post from '../components/Post'
 import Shell from '../components/Shell'
 
@@ -62,7 +63,7 @@ export default function PostDetail() {
               <Avatar name={me.display_name} url={me.avatar_url} size={36} />
               <div className="col grow">
                 <label htmlFor="reply-box" className="muted small">Trả lời {post.author.display_name}</label>
-                <textarea id="reply-box" rows={2} maxLength={500} placeholder="Viết câu trả lời…"
+                <MentionTextarea id="reply-box" rows={2} maxLength={500} placeholder="Viết câu trả lời…"
                   value={text} onChange={(e) => setText(e.target.value)} />
                 <div className="reply-form-foot">
                   <span className="muted small">{text.length}/500</span>

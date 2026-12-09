@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { idempotencyKeys, postApi } from '../api'
 import Avatar from './Avatar'
+import EmojiPicker from './EmojiPicker'
+import MentionTextarea from './MentionTextarea'
 import { Icon } from './Icons'
 
 const MAX_MEDIA = 4 // khớp giới hạn của post-service
@@ -9,6 +11,7 @@ const VIDEO_TYPES = ['video/mp4', 'video/webm']
 const MAX_IMAGE = 5 * 1024 * 1024 // khớp giới hạn upload của post-service
 const MAX_VIDEO = 50 * 1024 * 1024
 const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv)(\?.*)?$/i
+const POLL_HOURS = [[1, '1 giờ'], [6, '6 giờ'], [24, '1 ngày'], [72, '3 ngày'], [168, '7 ngày']]
 const HTTP_URL = /^https?:\/\/\S+$/i
 
 // Ô soạn bài: chữ, tối đa 4 ảnh / 1 video (chọn file từ máy hoặc dán liên kết), ai xem được, ai trả lời được
@@ -19,6 +22,7 @@ export default function Composer({ me, onCreated }) {
   const [url, setUrl] = useState('')
   const [mediaError, setMediaError] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [poll, setPoll] = useState(null) // { options: ['', ''], hours } khi đang soạn khảo sát
   const [visibility, setVisibility] = useState('PUBLIC')
   const [replyPermission, setReplyPermission] = useState('EVERYONE')
   const [posting, setPosting] = useState(false)
@@ -77,9 +81,10 @@ export default function Composer({ me, onCreated }) {
     setError('')
     try {
       const body = { content: text.trim() || null, media, visibility, reply_permission: replyPermission }
+      if (poll) body.poll = { options: poll.options.map((o) => o.trim()), duration_hours: poll.hours }
       const created = await postApi.create(body, keys.keyFor(body))
       keys.reset()
-      setText(''); setMedia([]); setAdding(false); setUrl(''); setMediaError('')
+      setText(''); setPoll(null); setMedia([]); setAdding(false); setUrl(''); setMediaError('')
       onCreated?.(created)
     } catch (err) {
       setError(err.message)
@@ -88,12 +93,16 @@ export default function Composer({ me, onCreated }) {
     }
   }
 
+  const expanded = !!(text || media.length || poll || adding || uploading)
+  const pollOk = !poll || poll.options.filter((o) => o.trim()).length >= 2
+  const canPost = (text.trim() || media.length > 0 || poll) && pollOk && !posting && !uploading
+
   return (
-    <form className="card composer" onSubmit={publish}>
-      <Avatar name={me.display_name} url={me.avatar_url} size={36} />
+    <form className={'card composer' + (expanded ? ' expanded' : '')} onSubmit={publish}>
+      <Avatar name={me.display_name} url={me.avatar_url} size={40} />
       <div className="col grow">
         <label htmlFor="compose" className="sr-only">Nội dung bài viết</label>
-        <textarea id="compose" rows={2} maxLength={500} placeholder={`Có gì mới, ${me.display_name}?`}
+        <MentionTextarea id="compose" className="composer-input" rows={2} maxLength={500} placeholder={`Bạn đang nghĩ gì, ${me.display_name}?`}
           value={text} onChange={(e) => setText(e.target.value)} />
 
         {media.length > 0 && (
@@ -122,29 +131,70 @@ export default function Composer({ me, onCreated }) {
         )}
         {mediaError && <p role="alert" className="hint bad">{mediaError}</p>}
 
-        <div className="composer-options">
-          <input ref={fileInput} type="file" className="sr-only" tabIndex={-1} aria-label="Chọn ảnh hoặc video từ máy" multiple
-            accept={[...IMAGE_TYPES, ...VIDEO_TYPES].join(',')} onChange={pickFiles} />
-          <button type="button" className="btn btn-outline composer-attach" disabled={media.length >= MAX_MEDIA || uploading}
-            onClick={() => fileInput.current.click()}>
-            <Icon name="image" size={18} />Ảnh / video
-          </button>
-          <button type="button" className="linklike small" aria-expanded={adding} disabled={media.length >= MAX_MEDIA}
-            onClick={() => setAdding((v) => !v)}>Dán liên kết</button>
-          <select aria-label="Ai xem được" value={visibility} onChange={(e) => setVisibility(e.target.value)}>
-            <option value="PUBLIC">Công khai</option>
-            <option value="PRIVATE">Chỉ mình tôi</option>
-          </select>
-          <select aria-label="Ai trả lời được" value={replyPermission} onChange={(e) => setReplyPermission(e.target.value)}>
-            <option value="EVERYONE">Ai cũng trả lời</option>
-            <option value="OFF">Tắt trả lời</option>
-          </select>
-        </div>
+        {poll && (
+          <fieldset className="poll-editor">
+            <legend className="sr-only">Khảo sát</legend>
+            <div className="poll-edit-head">
+              <strong>Tạo khảo sát</strong>
+              <button type="button" className="poll-remove" onClick={() => setPoll(null)}>Xóa khảo sát</button>
+            </div>
+            {poll.options.map((o, i) => (
+              <div key={i} className="poll-edit-row">
+                <input aria-label={`Lựa chọn ${i + 1}`} maxLength={60} placeholder={`Lựa chọn ${i + 1}${i < 2 ? '' : ' (không bắt buộc)'}`} value={o}
+                  onChange={(e) => setPoll({ ...poll, options: poll.options.map((x, j) => (j === i ? e.target.value : x)) })} />
+                {poll.options.length > 2 && (
+                  <button type="button" className="icon-btn" aria-label={`Xóa lựa chọn ${i + 1}`}
+                    onClick={() => setPoll({ ...poll, options: poll.options.filter((_, j) => j !== i) })}><Icon name="close" size={16} /></button>
+                )}
+              </div>
+            ))}
+            <div className="poll-edit-foot">
+              {poll.options.length < 4
+                ? <button type="button" className="poll-add" onClick={() => setPoll({ ...poll, options: [...poll.options, ''] })}><Icon name="plus" size={16} strokeWidth={2.2} />Thêm lựa chọn</button>
+                : <span />}
+              <label className="poll-duration">Thời gian
+                <select aria-label="Thời gian khảo sát" value={poll.hours} onChange={(e) => setPoll({ ...poll, hours: Number(e.target.value) })}>
+                  {POLL_HOURS.map(([h, label]) => <option key={h} value={h}>{label}</option>)}
+                </select>
+              </label>
+            </div>
+          </fieldset>
+        )}
 
         {error && <p role="alert" className="alert-error">{error}</p>}
-        <div className="reply-form-foot">
-          <span className="muted small">{text.length}/500</span>
-          <button type="submit" className="btn btn-primary" disabled={(!text.trim() && media.length === 0) || posting || uploading}>Đăng</button>
+
+        <div className="composer-tools">
+          <div className="composer-icons">
+            <input ref={fileInput} type="file" className="sr-only" tabIndex={-1} aria-label="Chọn ảnh hoặc video từ máy" multiple
+              accept={[...IMAGE_TYPES, ...VIDEO_TYPES].join(',')} onChange={pickFiles} />
+            <button type="button" className="tool tool-image" aria-label="Ảnh / video" title="Ảnh / video"
+              disabled={media.length >= MAX_MEDIA || uploading || !!poll} onClick={() => fileInput.current.click()}>
+              <Icon name="image" size={22} />
+            </button>
+            <button type="button" className="tool tool-link" aria-label="Dán liên kết" title="Dán liên kết ảnh / video" aria-expanded={adding}
+              disabled={media.length >= MAX_MEDIA || !!poll} onClick={() => setAdding((v) => !v)}>
+              <Icon name="link" size={22} />
+            </button>
+            <button type="button" className={'tool tool-poll' + (poll ? ' on' : '')} aria-label="Khảo sát" title="Khảo sát" aria-pressed={!!poll}
+              disabled={media.length > 0} onClick={() => setPoll(poll ? null : { options: ['', ''], hours: 24 })}>
+              <Icon name="poll" size={22} />
+            </button>
+            <EmojiPicker disabled={posting} onPick={(e) => setText((t) => (t + e).slice(0, 500))} />
+          </div>
+          <div className="composer-audience">
+            <select aria-label="Ai xem được" value={visibility} onChange={(e) => setVisibility(e.target.value)}>
+              <option value="PUBLIC">🌐 Công khai</option>
+              <option value="PRIVATE">🔒 Chỉ mình tôi</option>
+            </select>
+            <select aria-label="Ai trả lời được" value={replyPermission} onChange={(e) => setReplyPermission(e.target.value)}>
+              <option value="EVERYONE">Ai cũng trả lời</option>
+              <option value="OFF">Tắt trả lời</option>
+            </select>
+          </div>
+          <div className="composer-submit">
+            {text.length > 0 && <span className={'muted small' + (text.length > 450 ? ' warn' : '')}>{text.length}/500</span>}
+            <button type="submit" className="btn btn-primary" disabled={!canPost}>Đăng</button>
+          </div>
         </div>
       </div>
     </form>

@@ -1,3 +1,4 @@
+import MentionTextarea from './MentionTextarea'
 import { useState } from 'react'
 import { postApi } from '../api'
 
@@ -38,7 +39,7 @@ export default function EditPostDialog({ post, onClose, onSaved }) {
         <form onSubmit={submit}>
           <div className="field">
             <label htmlFor="edit-content">Nội dung</label>
-            <textarea id="edit-content" rows={4} maxLength={500} value={content} disabled={!canEditContent}
+            <MentionTextarea id="edit-content" rows={4} maxLength={500} value={content} disabled={!canEditContent}
               onChange={(e) => setContent(e.target.value)} />
             <span className="hint">
               {canEditContent ? `${content.length}/500 · Chỉ sửa được nội dung trong 15 phút sau khi đăng.` : 'Đã quá 15 phút nên không sửa được nội dung, chỉ đổi được hai mục bên dưới.'}

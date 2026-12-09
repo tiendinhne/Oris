@@ -9,6 +9,7 @@ import Notifications from './pages/Notifications'
 import NotificationSettings from './pages/NotificationSettings'
 import ResetPassword from './pages/ResetPassword'
 import Search from './pages/Search'
+import Suggestions from './pages/Suggestions'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
 import PostDetail from './pages/PostDetail'
@@ -42,6 +43,7 @@ export default function App() {
       <Route path="/u/:username/:list" element={<Private><FollowList /></Private>} />
       <Route path="/search" element={<Private><Search /></Private>} />
       <Route path="/bookmarks" element={<Private><Bookmarks /></Private>} />
+      <Route path="/suggestions" element={<Private><Suggestions /></Private>} />
       <Route path="/hashtag/:name" element={<Private><Hashtag /></Private>} />
       <Route path="/notifications" element={<Private><Notifications /></Private>} />
       <Route path="/notifications/settings" element={<Private><NotificationSettings /></Private>} />

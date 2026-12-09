@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { feedApi, postApi } from '../api'
 import { useAuth } from '../auth'
 import { timeAgo } from '../time'
@@ -9,6 +9,9 @@ import BlockDialog from './BlockDialog'
 import EditPostDialog from './EditPostDialog'
 import ImageViewer from './ImageViewer'
 import LikesDialog from './LikesDialog'
+import PollView from './PollView'
+import QuoteCard from './QuoteCard'
+import QuoteDialog from './QuoteDialog'
 import ReportDialog from './ReportDialog'
 
 // Cùng quy tắc với HASHTAG_RE của post-service (#\w{1,50}); chỉ link những tag server đã ghi nhận
@@ -35,6 +38,9 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
   const [editing, setEditing] = useState(false)
   const [blocking, setBlocking] = useState(false)
   const [showLikes, setShowLikes] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [quoting, setQuoting] = useState(false)
+  const navigate = useNavigate()
   const [viewing, setViewing] = useState(null) // chỉ số ảnh đang phóng to
   const [hidden, setHidden] = useState(null) // 'post' | 'author': đã ẩn khỏi bảng tin, còn cho hoàn tác
   const [feedError, setFeedError] = useState('')
@@ -61,6 +67,19 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
     if (busy) return
     setBusy(true)
     try { setP(await fn(p.id, on)) } catch { /* giữ nguyên trạng thái cũ */ } finally { setBusy(false) }
+  }
+
+  // Sao chép liên kết bài viết; trang http không phải localhost không có clipboard API thì hiện hộp thoại để tự chép
+  async function copyLink() {
+    const link = `${window.location.origin}/post/${p.id}`
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+      setTimeout(() => { setCopied(false); setMenu(false) }, 1200)
+    } catch {
+      setMenu(false)
+      window.prompt('Sao chép liên kết bài viết:', link)
+    }
   }
 
   async function remove() {
@@ -118,6 +137,10 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
                 </button>
                 {menu && (
                   <div className="menu" role="menu">
+                    {(p.visibility === 'PUBLIC' || p.author.id === myId) && (
+                      <button type="button" role="menuitem" onClick={() => { setMenu(false); setQuoting(true) }}>Trích dẫn bài viết</button>
+                    )}
+                    <button type="button" role="menuitem" onClick={copyLink}>{copied ? 'Đã sao chép ✓' : 'Sao chép liên kết'}</button>
                     {p.like_count > 0 && <button type="button" role="menuitem" onClick={() => { setMenu(false); setShowLikes(true) }}>Xem người đã thích</button>}
                     {p.author.id === myId ? (
                       <>
@@ -139,9 +162,11 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
             )}
           </div>
           {p.content && <p className="post-text"><Content text={p.content} hashtags={p.hashtags ?? []} /></p>}
+          {p.quote && <QuoteCard quote={p.quote} />}
+          {p.poll && <PollView post={p} onUpdated={setP} />}
           {images.length > 0 && (
             <div className="media-grid" style={{ alignItems: 'start', gridTemplateColumns: images.length > 1 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', maxWidth: images.length > 1 ? '100%' : 420 }}>
-              {images.map((m, idx) => <img key={m.url} src={m.url} alt="Ảnh đính kèm" loading="lazy" decoding="async" className="zoomable" onClick={() => setViewing(idx)} style={{ width: '100%', height: 'auto', maxHeight: 520, objectFit: 'contain', borderRadius: 12, background: 'var(--line-soft)' }} />)}
+              {images.map((m, idx) => <img key={m.url} src={m.url} alt="Ảnh đính kèm" loading="lazy" decoding="async" className="zoomable" onClick={() => setViewing(idx)} style={{ display: 'block', width: 'auto', maxWidth: '100%', height: 'auto', maxHeight: 520, borderRadius: 12, background: 'var(--line-soft)' }} />)}
             </div>
           )}
           {video && <video src={video.url} controls preload="metadata" style={{ width: 240, maxWidth: '100%', aspectRatio: '3 / 4', borderRadius: 12, background: '#15171b' }} />}
@@ -166,6 +191,7 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
       </div>
       {reporting && <ReportDialog postId={p.id} onClose={() => setReporting(false)} />}
       {editing && <EditPostDialog post={p} onClose={() => setEditing(false)} onSaved={(u) => { setP(u); setEditing(false) }} />}
+      {quoting && <QuoteDialog post={p} onClose={() => setQuoting(false)} onPosted={(q) => { setQuoting(false); navigate(`/post/${q.id}`) }} />}
       {viewing !== null && <ImageViewer images={images} start={viewing} onClose={() => setViewing(null)} />}
       {showLikes && <LikesDialog postId={p.id} onClose={() => setShowLikes(false)} />}
       {blocking && <BlockDialog username={p.author.username} onClose={() => setBlocking(false)} onBlocked={() => { setBlocking(false); setRemoved(true) }} />}

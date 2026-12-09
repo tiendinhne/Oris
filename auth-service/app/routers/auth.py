@@ -1,7 +1,7 @@
 """Đăng nhập, làm mới token, đăng xuất (UC Đăng nhập – BR-AU2)."""
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,10 +38,19 @@ async def _active_ban(db: AsyncSession, user: User) -> UserBan | None:
     return ban
 
 
-async def _issue_tokens(db: AsyncSession, user: User) -> TokenResponse:
+def client_ip(request: Request) -> str | None:
+    """IP thật của người dùng: Gateway chuyển tiếp qua X-Forwarded-For / X-Real-IP."""
+    ip = (request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+          or (request.client.host if request.client else ""))
+    return ip[:45] or None
+
+
+async def _issue_tokens(db: AsyncSession, user: User, request: Request | None = None) -> TokenResponse:
     raw, hashed = new_refresh_token()
     db.add(RefreshToken(user_id=user.id, token_hash=hashed,
-                        expires_at=_now() + timedelta(days=settings.refresh_token_days)))
+                        expires_at=_now() + timedelta(days=settings.refresh_token_days),
+                        user_agent=((request.headers.get("user-agent") or "")[:255] or None) if request else None,
+                        ip=client_ip(request) if request else None, last_used_at=_now()))
     return TokenResponse(
         access_token=create_access_token(user.id, user.username, user.role.value),
         refresh_token=raw, expires_in=settings.access_token_minutes * 60,
@@ -49,7 +58,7 @@ async def _issue_tokens(db: AsyncSession, user: User) -> TokenResponse:
 
 
 @router.post("/login", summary="Đăng nhập", response_model=TokenResponse)
-async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login(body: LoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
     user = await db.scalar(select(User).where(User.email == body.email.strip().lower()))
 
     if user and user.login_locked_until and user.login_locked_until > _now():
@@ -82,7 +91,7 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
         publish_event("UserIndexed", user_id=str(user.id), username=user.username, display_name=user.display_name,
                       avatar_url=user.avatar_url, status="ACTIVE")
 
-    tokens = await _issue_tokens(db, user)
+    tokens = await _issue_tokens(db, user, request)
     await db.commit()
     return tokens
 
@@ -97,6 +106,8 @@ async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
         token.revoked_at = _now()
         await db.commit()
         raise api_error(401, "INVALID_REFRESH_TOKEN", "Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại")
+    token.last_used_at = _now()
+    await db.commit()
     return TokenResponse(access_token=create_access_token(user.id, user.username, user.role.value),
                          expires_in=settings.access_token_minutes * 60)
 

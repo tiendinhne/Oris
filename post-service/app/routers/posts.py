@@ -15,13 +15,14 @@ from app.clients import auth_client
 from app.database import get_db
 from app.errors import api_error
 from app.models import (
-    Bookmark, CaseStatus, Hashtag, Like, Mention, Post, PostHashtag, PostMedia, Repost, Report, ReportCase, ReplyPermission,
-    Visibility,
+    Bookmark, CaseStatus, Hashtag, Like, Mention, PollOption, PollVote, Post, PostHashtag, PostMedia, Repost, Report,
+    ReportCase, ReplyPermission, Visibility,
 )
 from app.notify import publish_event
 from app.pagination import PAGE_SIZE, encode_cursor, keyset_filter, page
 from app.schemas import (
-    CreatePostRequest, MediaOut, PostListPage, PostOut, ReportRequest, UpdatePostRequest, UserCard, UserListPage,
+    CreatePostRequest, MediaOut, PollOptionOut, PollOut, PostListPage, PostOut, QuoteOut, ReportRequest, UpdatePostRequest,
+    UserCard, UserListPage, VoteRequest,
 )
 from app.security import CurrentUser, get_current_user
 
@@ -71,6 +72,8 @@ async def _to_out(db: AsyncSession, me: CurrentUser, posts: list[Post]) -> list[
     liked = set(await db.scalars(select(Like.post_id).where(Like.user_id == me.id, Like.post_id.in_(ids))))
     reposted = set(await db.scalars(select(Repost.post_id).where(Repost.user_id == me.id, Repost.post_id.in_(ids))))
     saved = set(await db.scalars(select(Bookmark.post_id).where(Bookmark.user_id == me.id, Bookmark.post_id.in_(ids))))
+    quotes = await _quotes(db, me, {p.quote_of_id for p in posts if p.quote_of_id})
+    polls = await _polls(db, me, [p for p in posts if p.poll_ends_at])
     out = []
     for p in posts:
         a = authors.get(p.author_id, {})
@@ -82,8 +85,41 @@ async def _to_out(db: AsyncSession, me: CurrentUser, posts: list[Post]) -> list[
             like_count=p.like_count, reply_count=p.reply_count, repost_count=p.repost_count,
             liked_by_me=p.id in liked, reposted_by_me=p.id in reposted, bookmarked_by_me=p.id in saved, pinned=p.pinned_at is not None, is_mine=p.author_id == me.id,
             created_at=p.created_at, edited_at=p.edited_at,
+            quote=quotes.get(p.quote_of_id) or (QuoteOut(id=p.quote_of_id, unavailable=True) if p.quote_of_id else None),
+            poll=polls.get(p.id),
         ))
     return out
+
+
+async def _quotes(db: AsyncSession, me: CurrentUser, ids: set[uuid.UUID]) -> dict[uuid.UUID, QuoteOut]:
+    """Bài được trích dẫn mà tôi xem được; bài xóa / riêng tư / bị chặn thì không có trong kết quả (hiện "không khả dụng")."""
+    if not ids:
+        return {}
+    posts = list(await db.scalars(_visible_to(select(Post).where(Post.id.in_(ids)), me, await _hidden(me))))
+    authors = await auth_client.lookup_cards(me, ids=[p.author_id for p in posts])
+    media: dict = {}
+    for m in await db.scalars(select(PostMedia).where(PostMedia.post_id.in_([p.id for p in posts])).order_by(PostMedia.position)):
+        media.setdefault(m.post_id, []).append(MediaOut(type=m.type.value, url=m.url))
+    return {p.id: QuoteOut(id=p.id, content=p.content, media=media.get(p.id, []), created_at=p.created_at,
+                           author=UserCard(id=p.author_id, **{k: authors.get(p.author_id, {}).get(k)
+                                                              for k in ("username", "display_name", "avatar_url")}))
+            for p in posts}
+
+
+async def _polls(db: AsyncSession, me: CurrentUser, posts: list[Post]) -> dict[uuid.UUID, PollOut]:
+    if not posts:
+        return {}
+    ids = [p.id for p in posts]
+    options: dict = {}
+    for o in await db.scalars(select(PollOption).where(PollOption.post_id.in_(ids)).order_by(PollOption.position)):
+        options.setdefault(o.post_id, []).append(o)
+    mine = dict((await db.execute(select(PollVote.post_id, PollVote.option_id)
+                                  .where(PollVote.user_id == me.id, PollVote.post_id.in_(ids)))).all())
+    now = _now()
+    return {p.id: PollOut(options=[PollOptionOut(id=o.id, text=o.text, votes=o.vote_count) for o in options.get(p.id, [])],
+                          total_votes=sum(o.vote_count for o in options.get(p.id, [])), my_vote=mine.get(p.id),
+                          ends_at=p.poll_ends_at, closed=p.poll_ends_at <= now)
+            for p in posts}
 
 
 async def _list(db: AsyncSession, me: CurrentUser, stmt, cursor: str | None) -> PostListPage:
@@ -109,13 +145,26 @@ async def _index_content(db: AsyncSession, me: CurrentUser, post: Post) -> list[
 
 
 async def _create(db: AsyncSession, me: CurrentUser, body: CreatePostRequest, parent: Post | None) -> PostOut:
-    if not body.content and not body.media:
+    if not body.content and not body.media and not body.poll:
         raise api_error(422, "EMPTY_POST", "Bài viết cần có nội dung hoặc ảnh / video")
+    quoted = None
+    if body.quote_of:
+        if parent or body.poll:
+            raise api_error(422, "INVALID_QUOTE", "Bài trích dẫn không đi kèm khảo sát và không phải là trả lời")
+        if not body.content:
+            raise api_error(422, "QUOTE_NEEDS_CONTENT", "Bài trích dẫn cần có nội dung của bạn (không có thì hãy dùng Đăng lại)")
+        quoted = await _get_visible(db, me, body.quote_of)
+    if body.poll and (body.media or parent):
+        raise api_error(422, "INVALID_POLL", "Khảo sát không đi kèm ảnh / video và không dùng cho trả lời")
     post = Post(id=uuid.uuid4(), author_id=me.id, content=body.content, visibility=body.visibility,
-                reply_permission=body.reply_permission,
+                reply_permission=body.reply_permission, quote_of_id=quoted.id if quoted else None,
+                poll_ends_at=_now() + timedelta(hours=body.poll.duration_hours) if body.poll else None,
                 parent_id=parent.id if parent else None, root_id=(parent.root_id or parent.id) if parent else None)
     db.add(post)
     await db.flush()
+    if body.poll:
+        for i, text in enumerate(body.poll.options):
+            db.add(PollOption(post_id=post.id, text=text, position=i))
     for i, m in enumerate(body.media):
         db.add(PostMedia(post_id=post.id, type=m.type, url=m.url, storage_key=m.url, position=i))
     mentioned = await _index_content(db, me, post)
@@ -126,6 +175,9 @@ async def _create(db: AsyncSession, me: CurrentUser, body: CreatePostRequest, pa
     if parent:  # tự trả lời bài mình thì Notification tự bỏ qua, Feed vẫn cộng điểm
         publish_event("PostReplied", post_id=str(post.id), actor_id=str(me.id), actor_name=me.username,
                       recipient_id=str(parent.author_id))
+    if quoted:  # Notification hiểu là "đã đăng lại bài viết của bạn" (PostQuoted -> REPOST); Feed không nghe sự kiện này
+        publish_event("PostQuoted", post_id=str(post.id), actor_id=str(me.id), actor_name=me.username,
+                      recipient_id=str(quoted.author_id), author_id=str(quoted.author_id))
     for uid in mentioned:
         publish_event("UserMentioned", post_id=str(post.id), actor_id=str(me.id), actor_name=me.username,
                       recipient_id=str(uid))
@@ -341,6 +393,25 @@ async def pin(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), d
 @router.delete("/posts/{post_id}/pin", summary="Bỏ ghim bài viết", response_model=PostOut)
 async def unpin(post_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await _set_pin(db, me, post_id, False)
+
+
+@router.post("/posts/{post_id}/vote", summary="Bình chọn trong khảo sát (mỗi người một lần)", response_model=PostOut)
+async def vote(post_id: uuid.UUID, body: VoteRequest, me: CurrentUser = Depends(get_current_user),
+               db: AsyncSession = Depends(get_db)):
+    post = await _get_visible(db, me, post_id)
+    if post.poll_ends_at is None:
+        raise api_error(422, "NOT_A_POLL", "Bài viết này không có khảo sát")
+    if post.poll_ends_at <= _now():
+        raise api_error(409, "POLL_CLOSED", "Khảo sát đã kết thúc")
+    option = await db.scalar(select(PollOption).where(PollOption.id == body.option_id, PollOption.post_id == post.id))
+    if option is None:
+        raise api_error(422, "INVALID_OPTION", "Lựa chọn không thuộc khảo sát này")
+    res = await db.execute(insert(PollVote).values(user_id=me.id, post_id=post.id, option_id=option.id).on_conflict_do_nothing())
+    if not res.rowcount:
+        raise api_error(409, "ALREADY_VOTED", "Bạn đã bình chọn khảo sát này rồi")
+    await db.execute(update(PollOption).where(PollOption.id == option.id).values(vote_count=PollOption.vote_count + 1))
+    await db.commit()
+    return (await _to_out(db, me, [post]))[0]
 
 
 @router.get("/posts/{post_id}/likes", summary="Danh sách người đã thích bài viết", response_model=UserListPage)

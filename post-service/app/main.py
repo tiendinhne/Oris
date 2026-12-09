@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -7,14 +8,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import engine, get_db
-from app import request_log
+from app import media_cleanup, request_log
 from app.errors import validation_error_handler
 from app.routers import admin, media, posts
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    task = asyncio.create_task(media_cleanup.run_forever()) if settings.media_cleanup_interval_minutes > 0 else None
     yield
+    if task:
+        task.cancel()
     await engine.dispose()
 
 

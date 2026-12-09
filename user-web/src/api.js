@@ -120,7 +120,10 @@ export const userApi = {
   block: (username, on) => api(`/api/auth/users/${encodeURIComponent(username)}/block`, { method: on ? 'POST' : 'DELETE' }),
   changePassword: (old_password, new_password) => post('/api/auth/users/me/password', { old_password, new_password }),
   deactivate: (password) => api('/api/auth/users/me', { method: 'DELETE', body: { password } }),
-  suggestions: () => api('/api/auth/users/me/suggestions'),
+  suggestions: (limit) => api(`/api/auth/users/me/suggestions${qs({ limit })}`),
+  sessions: (refresh_token) => post('/api/auth/users/me/sessions', { refresh_token }),
+  revokeSession: (id) => api(`/api/auth/users/me/sessions/${id}`, { method: 'DELETE' }),
+  revokeOtherSessions: (refresh_token) => post('/api/auth/users/me/sessions/revoke-others', { refresh_token }),
   relations: () => api('/api/auth/users/me/relations'),
 }
 
@@ -131,6 +134,7 @@ export const postApi = {
   reply: (id, body, key) => post(`/api/post/posts/${id}/replies`, body, key),
   like: (id, on) => api(`/api/post/posts/${id}/like`, { method: on ? 'POST' : 'DELETE' }),
   pin: (id, on) => api(`/api/post/posts/${id}/pin`, { method: on ? 'POST' : 'DELETE' }),
+  vote: (id, option_id) => post(`/api/post/posts/${id}/vote`, { option_id }),
   bookmark: (id, on) => api(`/api/post/posts/${id}/bookmark`, { method: on ? 'POST' : 'DELETE' }),
   bookmarks: (p) => api(`/api/post/posts/bookmarks${qs(p)}`),
   repost: (id, on) => api(`/api/post/posts/${id}/repost`, { method: on ? 'POST' : 'DELETE' }),

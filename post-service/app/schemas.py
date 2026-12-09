@@ -107,16 +107,38 @@ class MediaIn(BaseModel):
         return v.strip()
 
 
+class PollIn(BaseModel):
+    options: list[str] = Field(min_length=2, max_length=4)
+    duration_hours: int = Field(24, ge=1, le=168)
+
+    @field_validator("options")
+    @classmethod
+    def _options(cls, v):
+        v = [o.strip() for o in v]
+        if any(not o or len(o) > 60 for o in v):
+            raise ValueError("Mỗi lựa chọn cần 1–60 ký tự")
+        if len({o.lower() for o in v}) != len(v):
+            raise ValueError("Các lựa chọn không được trùng nhau")
+        return v
+
+
 class CreatePostRequest(BaseModel):
     content: str | None = Field(None, max_length=500)  # BR-PO1-01
     media: list[MediaIn] = Field(default_factory=list, max_length=4)
     visibility: Visibility = Visibility.PUBLIC
     reply_permission: ReplyPermission = ReplyPermission.EVERYONE
+    quote_of: uuid.UUID | None = None  # trích dẫn bài này (bắt buộc có nội dung)
+    poll: PollIn | None = None  # khảo sát; không đi kèm ảnh / video hay trích dẫn
+
 
     @field_validator("content")
     @classmethod
     def _strip(cls, v):
         return (v or "").strip() or None
+
+
+class VoteRequest(BaseModel):
+    option_id: uuid.UUID
 
 
 class UpdatePostRequest(BaseModel):
@@ -142,6 +164,31 @@ class MediaOut(BaseModel):
     url: str
 
 
+class PollOptionOut(BaseModel):
+    id: uuid.UUID
+    text: str
+    votes: int
+
+
+class PollOut(BaseModel):
+    options: list[PollOptionOut]
+    total_votes: int
+    my_vote: uuid.UUID | None  # lựa chọn tôi đã chọn
+    ends_at: datetime
+    closed: bool
+
+
+class QuoteOut(BaseModel):
+    """Bài được trích dẫn, rút gọn. unavailable = đã xóa / riêng tư / bị chặn nên không hiện nội dung."""
+
+    id: uuid.UUID
+    unavailable: bool = False
+    author: UserCard | None = None
+    content: str | None = None
+    media: list[MediaOut] = []
+    created_at: datetime | None = None
+
+
 class PostOut(BaseModel):
     id: uuid.UUID
     author: UserCard
@@ -159,6 +206,8 @@ class PostOut(BaseModel):
     reposted_by_me: bool
     bookmarked_by_me: bool = False
     pinned: bool = False
+    quote: QuoteOut | None = None
+    poll: PollOut | None = None
     is_mine: bool
     created_at: datetime
     edited_at: datetime | None

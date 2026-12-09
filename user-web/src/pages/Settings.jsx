@@ -8,6 +8,7 @@ import PageHead from '../components/PageHead'
 import Shell from '../components/Shell'
 import UserRow from '../components/UserRow'
 import PasswordInput from '../components/PasswordInput'
+import SessionsCard from '../components/SessionsCard'
 
 function Head({ icon, title, desc }) {
   return (
@@ -92,6 +93,11 @@ export default function Settings() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="card settings-card">
+        <Head icon="monitor" title="Thiết bị đăng nhập" desc="Những nơi tài khoản của bạn đang đăng nhập. Không nhận ra thiết bị nào thì hãy đăng xuất nó và đổi mật khẩu." />
+        <SessionsCard />
       </section>
 
       <form className="card settings-card" onSubmit={changePassword}>

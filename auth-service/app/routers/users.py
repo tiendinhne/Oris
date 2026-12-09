@@ -15,7 +15,7 @@ from app.errors import api_error
 from app.notify import publish_event
 from app.models import Block, Follow, RefreshToken, User, UserStatus
 from app.routers.account import USERNAME_RE, _password
-from app.security import CurrentUser, get_current_user, verify_password
+from app.security import CurrentUser, get_current_user, hash_refresh_token, verify_password
 
 router = APIRouter(prefix="/users", tags=["users"])
 USERNAME_COOLDOWN = timedelta(days=30)  # BR-AU4-03
@@ -190,6 +190,53 @@ async def suggestions(limit: int = Query(5, ge=1, le=20), me: CurrentUser = Depe
         .group_by(User.id).order_by(mutual.desc(), User.created_at.desc()).limit(limit)
     )).all()
     return [Suggestion(**UserCard.model_validate(u, from_attributes=True).model_dump(), mutual_count=n, followed_by=who) for u, n, who in rows]
+
+
+# ---------- Phiên đăng nhập (mỗi refresh token là một thiết bị) ----------
+class SessionsRequest(BaseModel):
+    refresh_token: str | None = None  # của thiết bị đang dùng, để đánh dấu "thiết bị này" và không đăng xuất nhầm
+
+
+class SessionOut(BaseModel):
+    id: uuid.UUID
+    user_agent: str | None
+    ip: str | None
+    created_at: datetime
+    last_used_at: datetime | None
+    current: bool
+
+
+def _live_sessions(user_id: uuid.UUID):
+    return select(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None),
+                                      RefreshToken.expires_at > func.now())
+
+
+@router.post("/me/sessions", summary="Danh sách thiết bị đang đăng nhập", response_model=list[SessionOut])
+async def list_sessions(body: SessionsRequest, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    mine = hash_refresh_token(body.refresh_token) if body.refresh_token else None
+    rows = await db.scalars(_live_sessions(me.id).order_by(func.coalesce(RefreshToken.last_used_at, RefreshToken.created_at).desc()))
+    return [SessionOut(id=t.id, user_agent=t.user_agent, ip=t.ip, created_at=t.created_at, last_used_at=t.last_used_at,
+                       current=t.token_hash == mine) for t in rows]
+
+
+@router.post("/me/sessions/revoke-others", summary="Đăng xuất mọi thiết bị khác", status_code=204)
+async def revoke_other_sessions(body: SessionsRequest, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    if not body.refresh_token:
+        raise api_error(422, "REFRESH_TOKEN_REQUIRED", "Thiếu refresh_token của thiết bị hiện tại")
+    await db.execute(update(RefreshToken).where(
+        RefreshToken.user_id == me.id, RefreshToken.revoked_at.is_(None),
+        RefreshToken.token_hash != hash_refresh_token(body.refresh_token)).values(revoked_at=_now()))
+    await db.commit()
+
+
+@router.delete("/me/sessions/{session_id}", summary="Đăng xuất một thiết bị", status_code=204)
+async def revoke_session(session_id: uuid.UUID, me: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    res = await db.execute(update(RefreshToken).where(
+        RefreshToken.id == session_id, RefreshToken.user_id == me.id, RefreshToken.revoked_at.is_(None)
+    ).values(revoked_at=_now()))
+    if not res.rowcount:
+        raise api_error(404, "SESSION_NOT_FOUND", "Không tìm thấy phiên đăng nhập")
+    await db.commit()
 
 
 @router.post("/lookup", summary="Tra cứu hàng loạt người dùng theo id / username", response_model=list[UserCard])

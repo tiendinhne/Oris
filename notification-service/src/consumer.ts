@@ -5,7 +5,7 @@ import { EventsController } from './events.controller'
 // tên sự kiện -> [loại thông báo, có phải hoàn tác không]
 const TYPES: Record<string, [string, boolean]> = {
   PostLiked: ['LIKE', false], PostUnliked: ['LIKE', true], PostReposted: ['REPOST', false],
-  PostUnreposted: ['REPOST', true], PostReplied: ['REPLY', false], UserMentioned: ['MENTION', false],
+  PostUnreposted: ['REPOST', true], PostReplied: ['REPLY', false], UserMentioned: ['MENTION', false], PostQuoted: ['REPOST', false],
   UserFollowed: ['FOLLOW', false], UserUnfollowed: ['FOLLOW', true],
 }
 

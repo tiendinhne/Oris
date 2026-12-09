@@ -170,3 +170,76 @@ async def test_post_media_only_accepts_http_links(gw):
     body = ok.json()
     assert body["media"] == [{"type": "IMAGE", "url": "https://example.com/a.jpg"}]
     assert body["visibility"] == "PRIVATE" and body["reply_permission"] == "OFF"
+
+
+async def test_quote_post(gw):
+    na, a = await _signup(gw, "qa")
+    nb, b = await _signup(gw, "qb")
+    pid = (await gw.post("/api/post/posts", json={"content": f"Bai goc {na}"}, headers=a)).json()["id"]
+
+    r = await gw.post("/api/post/posts", json={"content": "Y kien cua B", "quote_of": pid}, headers=b)
+    assert r.status_code == 201, r.text
+    q = r.json()
+    assert q["quote"]["id"] == pid and q["quote"]["author"]["username"] == f"qa_{na}" and q["quote"]["content"].startswith("Bai goc")
+    assert (await gw.get(f"/api/post/posts/{q['id']}", headers=a)).json()["quote"]["id"] == pid  # xem lại vẫn có khung trích dẫn
+
+    # Trích dẫn không có nội dung thì dùng Đăng lại; không trích được bài không tồn tại
+    assert (await gw.post("/api/post/posts", json={"quote_of": pid}, headers=b)).status_code == 422
+    nope = "00000000-0000-0000-0000-000000000000"
+    assert (await gw.post("/api/post/posts", json={"content": "x", "quote_of": nope}, headers=b)).status_code == 404
+
+    await gw.delete(f"/api/post/posts/{pid}", headers=a)  # bài gốc bị xóa -> khung trích dẫn báo không khả dụng
+    got = (await gw.get(f"/api/post/posts/{q['id']}", headers=b)).json()["quote"]
+    assert got["unavailable"] is True and got["content"] is None
+
+
+async def test_poll_vote_once(gw):
+    n, h = await _signup(gw, "pl")
+    _, other = await _signup(gw, "pl2")
+    r = await gw.post("/api/post/posts", json={"content": f"Chon di {n}", "poll": {"options": ["Cafe", "Tra"], "duration_hours": 2}}, headers=h)
+    assert r.status_code == 201, r.text
+    post = r.json()
+    poll = post["poll"]
+    assert [o["text"] for o in poll["options"]] == ["Cafe", "Tra"] and poll["total_votes"] == 0 and poll["my_vote"] is None and not poll["closed"]
+
+    cafe, tra = poll["options"][0]["id"], poll["options"][1]["id"]
+    r = await gw.post(f"/api/post/posts/{post['id']}/vote", json={"option_id": cafe}, headers=other)
+    assert r.status_code == 200 and r.json()["poll"]["my_vote"] == cafe and r.json()["poll"]["total_votes"] == 1
+    r = await gw.post(f"/api/post/posts/{post['id']}/vote", json={"option_id": tra}, headers=other)
+    assert r.status_code == 409  # mỗi người một lần, không đổi được
+    await gw.post(f"/api/post/posts/{post['id']}/vote", json={"option_id": tra}, headers=h)
+    got = (await gw.get(f"/api/post/posts/{post['id']}", headers=h)).json()["poll"]
+    assert [o["votes"] for o in got["options"]] == [1, 1] and got["my_vote"] == tra
+
+    bad = {"content": "x", "poll": {"options": ["Chi mot"]}}
+    assert (await gw.post("/api/post/posts", json=bad, headers=h)).status_code == 422          # cần 2-4 lựa chọn
+    dup = {"content": "x", "poll": {"options": ["A", "a"]}}
+    assert (await gw.post("/api/post/posts", json=dup, headers=h)).status_code == 422          # không trùng nhau
+    withmedia = {"content": "x", "poll": {"options": ["A", "B"]}, "media": [{"type": "IMAGE", "url": "https://example.com/a.jpg"}]}
+    assert (await gw.post("/api/post/posts", json=withmedia, headers=h)).status_code == 422    # không kèm ảnh
+
+
+async def test_sessions_list_and_revoke(gw):
+    n, h = await _signup(gw, "ss")
+    creds = {"email": f"ss.{n}@example.com", "password": "Demo1234"}
+    phone = (await gw.post("/api/auth/auth/login", json=creds, headers={"User-Agent": "Mozilla/5.0 (iPhone) Safari"})).json()
+    laptop = (await gw.post("/api/auth/auth/login", json=creds, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/120"})).json()
+    ha = {"Authorization": "Bearer " + laptop["access_token"]}
+
+    r = await gw.post("/api/auth/users/me/sessions", json={"refresh_token": laptop["refresh_token"]}, headers=ha)
+    assert r.status_code == 200, r.text
+    sessions = r.json()
+    assert len(sessions) >= 3  # lần xác minh email + hai lần đăng nhập
+    assert sum(s["current"] for s in sessions) == 1
+    cur = next(s for s in sessions if s["current"])
+    assert "Windows" in cur["user_agent"] and cur["ip"]
+    iphone = next(s for s in sessions if s["user_agent"] and "iPhone" in s["user_agent"])
+
+    assert (await gw.delete(f"/api/auth/users/me/sessions/{iphone['id']}", headers=ha)).status_code == 204
+    assert (await gw.post("/api/auth/auth/refresh", json={"refresh_token": phone["refresh_token"]})).status_code == 401  # thiết bị bị đăng xuất
+    assert (await gw.delete(f"/api/auth/users/me/sessions/{iphone['id']}", headers=ha)).status_code == 404
+
+    assert (await gw.post("/api/auth/users/me/sessions/revoke-others", json={"refresh_token": laptop["refresh_token"]}, headers=ha)).status_code == 204
+    left = (await gw.post("/api/auth/users/me/sessions", json={"refresh_token": laptop["refresh_token"]}, headers=ha)).json()
+    assert len(left) == 1 and left[0]["current"] is True
+    assert (await gw.post("/api/auth/auth/refresh", json={"refresh_token": laptop["refresh_token"]})).status_code == 200  # thiết bị này vẫn dùng được

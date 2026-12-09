@@ -11,8 +11,10 @@ const created = { id: 'p9', content: 'x' }
 const setup = (onCreated = vi.fn()) => { render(<Composer me={me} onCreated={onCreated} />); return onCreated }
 const addLink = async (link) => {
   if (!screen.queryByLabelText('Liên kết ảnh hoặc video')) await userEvent.click(screen.getByRole('button', { name: 'Dán liên kết' }))
-  await userEvent.clear(screen.getByLabelText('Liên kết ảnh hoặc video'))
-  await userEvent.type(screen.getByLabelText('Liên kết ảnh hoặc video'), link)
+  const input = screen.getByLabelText('Liên kết ảnh hoặc video')
+  await userEvent.clear(input)
+  await userEvent.click(input)
+  await userEvent.paste(link) // dán một lần: gõ từng ký tự rất chậm khi máy bận, test quá hạn rồi chạy ngầm làm hỏng test sau
   await userEvent.click(screen.getByRole('button', { name: 'Thêm' }))
 }
 
@@ -142,5 +144,20 @@ describe('Composer: chọn file từ máy', () => {
     await pick(file('b.webm', 'video/webm'))
     expect(await screen.findByRole('alert')).toHaveTextContent('một video')
     expect(postApi.upload).toHaveBeenCalledTimes(1)
+  })
+
+  it('khảo sát: cần ít nhất 2 lựa chọn mới đăng được, gửi kèm poll và khóa ảnh / video', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Khảo sát' }))
+    expect(screen.getByRole('button', { name: /Ảnh \/ video/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Đăng' })).toBeDisabled()
+    await userEvent.click(screen.getByLabelText('Lựa chọn 1'))
+    await userEvent.paste('Cafe')
+    expect(screen.getByRole('button', { name: 'Đăng' })).toBeDisabled() // mới có 1 lựa chọn
+    await userEvent.click(screen.getByLabelText('Lựa chọn 2'))
+    await userEvent.paste('Trà')
+    await userEvent.type(screen.getByLabelText('Nội dung bài viết'), 'Uống gì?')
+    await userEvent.click(screen.getByRole('button', { name: 'Đăng' }))
+    expect(postApi.create.mock.calls[0][0]).toMatchObject({ content: 'Uống gì?', poll: { options: ['Cafe', 'Trà'], duration_hours: 24 } })
   })
 })

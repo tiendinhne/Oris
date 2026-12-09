@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { userApi } from '../api'
 import FollowButton from './FollowButton'
 import UserRow from './UserRow'
@@ -11,7 +12,10 @@ export default function Suggestions() {
 
   return (
     <aside className="trending suggest" aria-labelledby="suggest-title">
-      <h2 id="suggest-title">Gợi ý cho bạn</h2>
+      <div className="suggest-head">
+        <h2 id="suggest-title">Gợi ý cho bạn</h2>
+        <Link to="/suggestions">Xem tất cả</Link>
+      </div>
       <ul className="follow-list flush">
         {users.map((u) => (
           <UserRow key={u.id} user={u}
