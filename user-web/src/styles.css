@@ -534,6 +534,8 @@ body { background: radial-gradient(900px 420px at 70% -80px, var(--primary-soft)
 .follow-row { transition: background var(--t) var(--ease); }
 .follow-row:hover { background: var(--line-soft); }
 @media (pointer: coarse) { .post:hover { transform: none; } }
+/* Thẻ đang mở menu 3 chấm: nâng lên trên các thẻ sau và đứng yên (không nhấc lên khi rê chuột) để menu không bị đè/giật */
+.post:has(.menu) { position: relative; z-index: 5; transform: none; } /* 5 < thanh nav (30/40) để không đè lên thanh trên trên điện thoại */
 
 /* Gợi ý theo dõi kiểu danh sách phẳng: không khung, nút theo dõi dạng chữ */
 .trending.suggest { padding: 4px 4px 0; background: none; border: 0; border-radius: 0; }
