@@ -125,7 +125,9 @@ button { cursor: pointer; }
 .post-repost { display: flex; align-items: center; gap: 8px; padding-left: 52px; font-size: 13px; color: var(--ink-3); }
 .post-row { display: flex; gap: 12px; }
 .post-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.post-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 36px; }
+.post-head { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.post-head > .post-name, .post-head > .muted:not(.post-time) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* tên/@username co lại (…) thay vì xuống dòng làm nút 3 chấm rớt ra khỏi mép phải */
+.post-head > .post-time, .post-head > button, .post-head > .post-menu { flex-shrink: 0; white-space: nowrap; }
 .post-name { font-weight: 600; color: var(--ink); text-decoration: none; }
 .post-name:hover { color: var(--ink); }
 .post-time { margin-left: auto; }
@@ -513,8 +515,8 @@ body { background: radial-gradient(900px 420px at 70% -80px, var(--primary-soft)
 .shell-col > :nth-child(4) { animation-delay: 120ms; }
 .shell-col > :nth-child(5) { animation-delay: 160ms; }
 .shell-col > :nth-child(n+6) { animation-delay: 200ms; }
-.post { transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), transform var(--t) var(--ease); }
-.post:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08); }
+.post { transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease); }
+.post:hover { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08); } /* không dùng transform: thẻ nhích dưới con trỏ gây giật, và làm hộp thoại fixed bên trong bị kẹt trong thẻ */
 
 /* Thích: trái tim nảy lên; các nút tương tác đổi màu khi rê chuột */
 .post-actions .liked svg { animation: heart-pop 420ms var(--ease); }
@@ -533,9 +535,8 @@ body { background: radial-gradient(900px 420px at 70% -80px, var(--primary-soft)
 .trending li a:hover { transform: translateX(4px); color: var(--primary-strong); }
 .follow-row { transition: background var(--t) var(--ease); }
 .follow-row:hover { background: var(--line-soft); }
-@media (pointer: coarse) { .post:hover { transform: none; } }
 /* Thẻ đang mở menu 3 chấm: nâng lên trên các thẻ sau và đứng yên (không nhấc lên khi rê chuột) để menu không bị đè/giật */
-.post:has(.menu) { position: relative; z-index: 5; transform: none; } /* 5 < thanh nav (30/40) để không đè lên thanh trên trên điện thoại */
+.post:has(.menu) { position: relative; z-index: 5; } /* 5 < thanh nav (30/40) để không đè lên thanh trên trên điện thoại */
 
 /* Gợi ý theo dõi kiểu danh sách phẳng: không khung, nút theo dõi dạng chữ */
 .trending.suggest { padding: 4px 4px 0; background: none; border: 0; border-radius: 0; }
