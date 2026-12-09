@@ -70,6 +70,27 @@ export class EventsController {
     return result
   }
 
+  /**
+   * Sự kiện `SystemNotice` (Auth / Post phát khi admin xóa bài, xử lý báo cáo, khóa tài khoản): tạo thông báo SYSTEM.
+   * SYSTEM luôn bật và không gộp. Idempotent theo event_id giống `event()`.
+   */
+  async system(e: { user_id?: string; message?: string; event_id?: string }) {
+    if (!e.user_id || !e.message) throw new Error('SystemNotice thiếu user_id hoặc message')  // vào dead-letters
+    const message = e.message.slice(0, 1000)
+    const status = await this.db.transaction(async (m) => {
+      if (e.event_id) {
+        const fresh = await m.query(
+          'INSERT INTO processed_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id', [e.event_id])
+        if (fresh.length === 0) return 'duplicate'
+      }
+      const notifs = m.getRepository(Notification)
+      await notifs.save(notifs.create({ userId: e.user_id, kind: 'SYSTEM', message }))
+      return 'created'
+    })
+    await this.pushLive({ recipient_id: e.user_id, type: 'SYSTEM' } as EventDto, { status, message })
+    return { status }
+  }
+
   /** Thông báo mới hoặc vừa được gộp thêm người: đẩy xuống trình duyệt đang mở (SSE), sau khi đã commit. */
   private async pushLive(e: EventDto, r: { status: string; message?: string }) {
     if (!r.message || (r.status !== 'created' && r.status !== 'grouped')) return

@@ -53,7 +53,9 @@ Cách dự phòng nếu Tests tab không chạy: gửi request, copy giá trị 
 ### 0.4 Tài khoản và dữ liệu dùng trong kịch bản
 
 - Tài khoản demo tự tạo: email `apidemo.{{n}}@example.com`, username `apidemo_{{n}}` (A); thêm hậu tố `b` cho B, `c`, `d` cho Phần 2. Mật khẩu `Demo1234`. Các response mẫu bên dưới là **kết quả của một lần chạy thật với `n` = `830368`** (chỉ để tham khảo, đừng gõ lại số này); khi bạn chạy, tên và id trong response sẽ khác.
-- **OTP xác minh email luôn là `1234`** (mã giả, cấu hình tạm thời để demo).
+- **OTP xác minh email**: tài khoản demo dùng email `@example.com` nên mã 6 số không gửi đi mà nằm trong log:
+  `docker compose logs auth-service | grep apidemo.{{n}}` (dòng `[EMAIL -> ...] Mã của bạn là ...`). Nếu stack chạy với
+  `MOCK_OTP=1234` (chế độ test/CI) thì mã luôn là `1234`.
 - Admin: `admin@example.com` / `Admin@1234`.
 - Các tài khoản có sẵn `minhanh.ng`, `thuha.le` chỉ dùng để **đọc** (tìm kiếm, hashtag); đừng khóa hay tắt chúng.
 - Lỗi luôn có dạng `{ "detail": { "code": "...", "message": "..." } }`; `code` là chuỗi ổn định, `message` tiếng Việt.
@@ -116,7 +118,7 @@ POST {{auth}}/auth/verify-email
 ```json
 {
   "email": "apidemo.{{n}}@example.com",
-  "code": "1234"
+  "code": "<mã 6 số trong log auth-service, xem mục 0.4>"
 }
 ```
 
@@ -1037,7 +1039,7 @@ Chờ đủ 60 giây rồi gọi lại:
 
 **Response 204 No Content** (không có body)
 
-> Mỗi lần gửi cách nhau tối thiểu 60 giây, nếu không nhận `429 OTP_TOO_SOON`. API luôn trả thành công kể cả khi email không tồn tại (để không lộ thông tin). Sau đó xác minh bằng bước 1.2 (OTP `1234`) và đăng nhập C để lấy `tokenC` cho các bước 2.4, 2.5.
+> Mỗi lần gửi cách nhau tối thiểu 60 giây, nếu không nhận `429 OTP_TOO_SOON`. API luôn trả thành công kể cả khi email không tồn tại (để không lộ thông tin). Sau đó xác minh bằng bước 1.2 (mã mới nhất trong log, mã cũ không dùng được nữa) và đăng nhập C để lấy `tokenC` cho các bước 2.4, 2.5.
 
 
 ### 2.3. Quên mật khẩu và đặt lại mật khẩu
