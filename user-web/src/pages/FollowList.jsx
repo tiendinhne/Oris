@@ -139,7 +139,7 @@ export default function FollowList() {
         <ul className="card follow-list">
           {items.map((u) => (
             <li key={u.id} className="follow-row">
-              <Link to={`/u/${u.username}`} aria-hidden="true" tabIndex={-1}><Avatar name={u.display_name} size={44} /></Link>
+              <Link to={`/u/${u.username}`} aria-hidden="true" tabIndex={-1}><Avatar name={u.display_name} url={u.avatar_url} size={44} /></Link>
               <div className="follow-info">
                 <Link to={`/u/${u.username}`} className="follow-name">{u.display_name}</Link>
                 <span className="muted small">@{u.username}</span>

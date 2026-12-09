@@ -59,7 +59,7 @@ export default function PostDetail() {
           <Post key={post.id} post={post} linkReplies={false} />
           {post.reply_permission !== 'OFF' || post.is_mine ? (
             <form className="card reply-form" onSubmit={send}>
-              <Avatar name={me.display_name} size={36} />
+              <Avatar name={me.display_name} url={me.avatar_url} size={36} />
               <div className="col grow">
                 <label htmlFor="reply-box" className="muted small">Trả lời {post.author.display_name}</label>
                 <textarea id="reply-box" rows={2} maxLength={500} placeholder="Viết câu trả lời…"

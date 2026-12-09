@@ -61,6 +61,7 @@ class Post(Base):
     like_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     reply_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     repost_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # bài ghim trên trang cá nhân (tối đa 1 bài / người)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # BR-PO1-05: sửa trong 15 phút
     removed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # ref admin, null nếu không bị admin xóa
     removal_reason: Mapped[ReportReason | None] = mapped_column(Enum(ReportReason, name="report_reason"))
@@ -171,6 +172,16 @@ class Repost(Base):
 
     __tablename__ = "reposts"
     __table_args__ = (Index("ix_reposts_post", "post_id"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # ref auth_db.users
+    post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Bookmark(Base):
+    """Bài đã lưu, chỉ riêng người lưu thấy; không đổi số đếm và không gửi thông báo."""
+
+    __tablename__ = "bookmarks"
 
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # ref auth_db.users
     post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)

@@ -120,6 +120,7 @@ export const userApi = {
   block: (username, on) => api(`/api/auth/users/${encodeURIComponent(username)}/block`, { method: on ? 'POST' : 'DELETE' }),
   changePassword: (old_password, new_password) => post('/api/auth/users/me/password', { old_password, new_password }),
   deactivate: (password) => api('/api/auth/users/me', { method: 'DELETE', body: { password } }),
+  suggestions: () => api('/api/auth/users/me/suggestions'),
   relations: () => api('/api/auth/users/me/relations'),
 }
 
@@ -129,6 +130,9 @@ export const postApi = {
   replies: (id, p) => api(`/api/post/posts/${id}/replies${qs(p)}`),
   reply: (id, body, key) => post(`/api/post/posts/${id}/replies`, body, key),
   like: (id, on) => api(`/api/post/posts/${id}/like`, { method: on ? 'POST' : 'DELETE' }),
+  pin: (id, on) => api(`/api/post/posts/${id}/pin`, { method: on ? 'POST' : 'DELETE' }),
+  bookmark: (id, on) => api(`/api/post/posts/${id}/bookmark`, { method: on ? 'POST' : 'DELETE' }),
+  bookmarks: (p) => api(`/api/post/posts/bookmarks${qs(p)}`),
   repost: (id, on) => api(`/api/post/posts/${id}/repost`, { method: on ? 'POST' : 'DELETE' }),
   remove: (id) => api(`/api/post/posts/${id}`, { method: 'DELETE' }),
   update: (id, body) => api(`/api/post/posts/${id}`, { method: 'PATCH', body }),

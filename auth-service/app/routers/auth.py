@@ -116,4 +116,5 @@ async def me(current: CurrentUser = Depends(get_current_user), db: AsyncSession 
     if user is None:
         raise api_error(404, "USER_NOT_FOUND", "Không tìm thấy tài khoản")
     return MeResponse(id=user.id, email=user.email, username=user.username, display_name=user.display_name,
-                      role=user.role.value, status=user.status.value)
+                      role=user.role.value, status=user.status.value,
+                      avatar_url=user.avatar_url)

@@ -9,7 +9,7 @@ vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
-    userApi: { profile: vi.fn(), followers: vi.fn(), following: vi.fn(), relations: vi.fn(), follow: vi.fn() },
+    userApi: { suggestions: vi.fn(), profile: vi.fn(), followers: vi.fn(), following: vi.fn(), relations: vi.fn(), follow: vi.fn() },
     miscApi: { trending: vi.fn(), unread: vi.fn() },
   }
 })
@@ -46,6 +46,7 @@ beforeEach(() => {
   userApi.following.mockResolvedValue(page([thuha]))
   userApi.relations.mockResolvedValue({ blocked: [], blocked_by: [], following: [] })
   miscApi.trending.mockResolvedValue([]) // Trending nằm trong Shell
+  userApi.suggestions.mockResolvedValue([])
 })
 
 describe('FollowList', () => {

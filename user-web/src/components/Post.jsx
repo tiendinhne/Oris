@@ -7,6 +7,7 @@ import Avatar from './Avatar'
 import { Heart, Icon } from './Icons'
 import BlockDialog from './BlockDialog'
 import EditPostDialog from './EditPostDialog'
+import ImageViewer from './ImageViewer'
 import LikesDialog from './LikesDialog'
 import ReportDialog from './ReportDialog'
 
@@ -25,7 +26,7 @@ function Content({ text, hashtags }) {
 
 // post: PostOut từ Post Service; repostedBy: tên người đăng lại (nếu có)
 // feedActions: chỉ bảng tin mới có "Ẩn bài" / "Ẩn mọi bài của người này"
-export default function Post({ post: initial, repostedBy, linkReplies = true, feedActions = false }) {
+export default function Post({ post: initial, repostedBy, linkReplies = true, feedActions = false, showPinned = false }) {
   const [p, setP] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -34,6 +35,7 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
   const [editing, setEditing] = useState(false)
   const [blocking, setBlocking] = useState(false)
   const [showLikes, setShowLikes] = useState(false)
+  const [viewing, setViewing] = useState(null) // chỉ số ảnh đang phóng to
   const [hidden, setHidden] = useState(null) // 'post' | 'author': đã ẩn khỏi bảng tin, còn cho hoàn tác
   const [feedError, setFeedError] = useState('')
   const menuRef = useRef(null)
@@ -93,16 +95,21 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
 
   return (
     <article className="card post">
+      {showPinned && p.pinned && <div className="post-repost"><Icon name="pin" size={15} />Bài ghim</div>}
       {repostedBy && <div className="post-repost"><Icon name="repost" size={15} />{repostedBy} đã đăng lại</div>}
       <div className="post-row">
         {profilePath
-          ? <Link to={profilePath} aria-label={`Hồ sơ của ${name}`} style={{ textDecoration: 'none' }}><Avatar name={name} /></Link>
-          : <Avatar name={name} />}
+          ? <Link to={profilePath} aria-label={`Hồ sơ của ${name}`} style={{ textDecoration: 'none' }}><Avatar name={name} url={p.author.avatar_url} /></Link>
+          : <Avatar name={name} url={p.author.avatar_url} />}
         <div className="post-body">
           <div className="post-head">
             {profilePath ? <Link to={profilePath} className="post-name">{name}</Link> : <span className="post-name">{name}</span>}
             {p.author.username && <span className="muted small">@{p.author.username}</span>}
             <span className="post-time muted small">{timeAgo(p.created_at)}{p.edited_at && ' (đã chỉnh sửa)'}</span>
+              <button type="button" className={`icon-btn post-save${p.bookmarked_by_me ? ' saved' : ''}`} aria-pressed={!!p.bookmarked_by_me}
+                aria-label={p.bookmarked_by_me ? 'Bỏ lưu bài viết' : 'Lưu bài viết'} onClick={() => toggle(postApi.bookmark, !p.bookmarked_by_me)}>
+                <Icon name="bookmark" style={p.bookmarked_by_me ? { fill: 'currentColor' } : undefined} />
+              </button>
             {myId && (
               <div className="post-menu" ref={menuRef}>
                 <button type="button" className="icon-btn" aria-label="Thêm tùy chọn" aria-expanded={menu}
@@ -114,6 +121,7 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
                     {p.like_count > 0 && <button type="button" role="menuitem" onClick={() => { setMenu(false); setShowLikes(true) }}>Xem người đã thích</button>}
                     {p.author.id === myId ? (
                       <>
+                        {!p.parent_id && <button type="button" role="menuitem" onClick={() => { setMenu(false); toggle(postApi.pin, !p.pinned) }}>{p.pinned ? 'Bỏ ghim khỏi trang cá nhân' : 'Ghim lên trang cá nhân'}</button>}
                         <button type="button" role="menuitem" onClick={() => { setMenu(false); setEditing(true) }}>Sửa bài viết</button>
                         <button type="button" role="menuitem" className="danger" onClick={remove}>Xóa bài viết</button>
                       </>
@@ -132,8 +140,8 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
           </div>
           {p.content && <p className="post-text"><Content text={p.content} hashtags={p.hashtags ?? []} /></p>}
           {images.length > 0 && (
-            <div className="media-grid" style={{ gridTemplateColumns: images.length > 1 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', maxWidth: images.length > 1 ? '100%' : 420 }}>
-              {images.map((m) => <img key={m.url} src={m.url} alt="Ảnh đính kèm" loading="lazy" decoding="async" style={images.length > 1 ? { aspectRatio: '1 / 1', objectFit: 'cover', width: '100%', borderRadius: 12 } : { width: '100%', height: 'auto', maxHeight: 520, objectFit: 'contain', borderRadius: 12, background: '#f1f3f9' }} />)}
+            <div className="media-grid" style={{ alignItems: 'start', gridTemplateColumns: images.length > 1 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', maxWidth: images.length > 1 ? '100%' : 420 }}>
+              {images.map((m, idx) => <img key={m.url} src={m.url} alt="Ảnh đính kèm" loading="lazy" decoding="async" className="zoomable" onClick={() => setViewing(idx)} style={{ width: '100%', height: 'auto', maxHeight: 520, objectFit: 'contain', borderRadius: 12, background: 'var(--line-soft)' }} />)}
             </div>
           )}
           {video && <video src={video.url} controls preload="metadata" style={{ width: 240, maxWidth: '100%', aspectRatio: '3 / 4', borderRadius: 12, background: '#15171b' }} />}
@@ -158,6 +166,7 @@ export default function Post({ post: initial, repostedBy, linkReplies = true, fe
       </div>
       {reporting && <ReportDialog postId={p.id} onClose={() => setReporting(false)} />}
       {editing && <EditPostDialog post={p} onClose={() => setEditing(false)} onSaved={(u) => { setP(u); setEditing(false) }} />}
+      {viewing !== null && <ImageViewer images={images} start={viewing} onClose={() => setViewing(null)} />}
       {showLikes && <LikesDialog postId={p.id} onClose={() => setShowLikes(false)} />}
       {blocking && <BlockDialog username={p.author.username} onClose={() => setBlocking(false)} onBlocked={() => { setBlocking(false); setRemoved(true) }} />}
     </article>

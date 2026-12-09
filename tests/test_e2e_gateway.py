@@ -19,15 +19,21 @@ async def gw():
         yield c
 
 
-async def test_user_journey_through_gateway(gw):
+async def _signup(gw, prefix):
+    """Đăng ký + xác thực email bằng OTP giả; auth-service chưa bật MOCK_OTP thì bỏ qua test thay vì báo lỗi khó hiểu."""
     n = uuid.uuid4().hex[:10]
-    email = f"e2e.{n}@example.com"
+    email = f"{prefix}.{n}@example.com"
     r = await gw.post("/api/auth/auth/register", json={
-        "email": email, "username": f"e2e_{n}", "display_name": "E2E", "password": "Demo1234"})
+        "email": email, "username": f"{prefix}_{n}", "display_name": prefix, "password": "Demo1234"})
     assert r.status_code == 201, r.text
-    r = await gw.post("/api/auth/auth/verify-email", json={"email": email, "code": "1234"})  # MOCK_OTP
-    assert r.status_code == 200, r.text
-    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    r = await gw.post("/api/auth/auth/verify-email", json={"email": email, "code": "1234"})
+    if r.status_code != 200:
+        pytest.skip("Cần MOCK_OTP=1234: docker compose -f docker-compose.yml -f docker-compose.test.yml up -d auth-service")
+    return n, {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+async def test_user_journey_through_gateway(gw):
+    n, h = await _signup(gw, "e2e")
 
     r = await gw.post("/api/post/posts", json={"content": f"Bài E2E {n} #e2e"}, headers=h)
     assert r.status_code == 201, r.text
@@ -37,6 +43,87 @@ async def test_user_journey_through_gateway(gw):
 
     r = await gw.get("/api/feed/feed", headers=h)  # Feed gọi ngược Post, đi qua nhiều service
     assert r.status_code == 200, r.text
+
+
+async def test_bookmark_save_list_unsave(gw):
+    n, h = await _signup(gw, "bm")
+    pid = (await gw.post("/api/post/posts", json={"content": f"Lưu {n}"}, headers=h)).json()["id"]
+
+    r = await gw.post(f"/api/post/posts/{pid}/bookmark", headers=h)
+    assert r.status_code == 200 and r.json()["bookmarked_by_me"] is True
+    await gw.post(f"/api/post/posts/{pid}/bookmark", headers=h)  # lưu lại lần nữa vẫn ổn
+    items = (await gw.get("/api/post/posts/bookmarks", headers=h)).json()["items"]
+    assert [i["id"] for i in items] == [pid]
+
+    pid2 = (await gw.post("/api/post/posts", json={"content": f"Lưu sau {n}"}, headers=h)).json()["id"]
+    await gw.post(f"/api/post/posts/{pid2}/bookmark", headers=h)
+    await gw.post(f"/api/post/posts/{pid}/bookmark", headers=h)  # lưu lại bài cũ không đổi thứ tự: bài lưu sau cùng vẫn trên đầu
+    items = (await gw.get("/api/post/posts/bookmarks", headers=h)).json()["items"]
+    assert [i["id"] for i in items] == [pid2, pid]  # bài lưu sau lên trước dù đăng sau bài kia
+    await gw.delete(f"/api/post/posts/{pid2}/bookmark", headers=h)
+
+    r = await gw.delete(f"/api/post/posts/{pid}/bookmark", headers=h)
+    assert r.json()["bookmarked_by_me"] is False
+    assert (await gw.get("/api/post/posts/bookmarks", headers=h)).json()["items"] == []
+
+
+async def test_pin_post_goes_first_on_profile(gw):
+    n, h = await _signup(gw, "pin")
+    old = (await gw.post("/api/post/posts", json={"content": f"Cũ {n}"}, headers=h)).json()["id"]
+    new = (await gw.post("/api/post/posts", json={"content": f"Mới {n}"}, headers=h)).json()["id"]
+    ids = lambda r: [i["id"] for i in r.json()["items"]]  # noqa: E731
+
+    assert (await gw.post(f"/api/post/posts/{old}/pin", headers=h)).json()["pinned"] is True
+    r = await gw.get(f"/api/post/posts/by-user/pin_{n}", headers=h)
+    assert ids(r) == [old, new]  # bài ghim lên đầu dù đăng trước
+    await gw.post(f"/api/post/posts/{new}/pin", headers=h)  # ghim bài khác thì gỡ ghim bài cũ
+    assert ids(await gw.get(f"/api/post/posts/by-user/pin_{n}", headers=h)) == [new, old]
+    assert (await gw.delete(f"/api/post/posts/{new}/pin", headers=h)).json()["pinned"] is False
+    assert ids(await gw.get(f"/api/post/posts/by-user/pin_{n}", headers=h)) == [new, old]
+
+    _, other = await _signup(gw, "pin2")  # người khác không ghim được bài của mình
+    assert (await gw.post(f"/api/post/posts/{new}/pin", headers=other)).status_code == 403
+    reply = (await gw.post(f"/api/post/posts/{new}/replies", json={"content": "r"}, headers=h)).json()["id"]
+    assert (await gw.post(f"/api/post/posts/{reply}/pin", headers=h)).status_code == 403  # chỉ ghim bài gốc
+
+
+async def test_follow_suggestions(gw):
+    na, a = await _signup(gw, "sa")
+    nb, b = await _signup(gw, "sb")
+    nc, c = await _signup(gw, "sc")
+    await gw.post(f"/api/auth/users/sb_{nb}/follow", headers=a)  # A theo dõi B
+    await gw.post(f"/api/auth/users/sc_{nc}/follow", headers=b)  # B theo dõi C -> C là bạn của bạn A
+
+    r = await gw.get("/api/auth/users/me/suggestions", params={"limit": 20}, headers=a)
+    assert r.status_code == 200, r.text
+    got = {u["username"]: u for u in r.json()}
+    assert f"sa_{na}" not in got and f"sb_{nb}" not in got  # không gợi ý mình và người đã theo dõi
+    assert got[f"sc_{nc}"]["mutual_count"] == 1
+    assert got[f"sc_{nc}"]["followed_by"] == f"sb_{nb}"
+    top = (await gw.get("/api/auth/users/me/suggestions", params={"limit": 1}, headers=a)).json()
+    assert top[0]["username"] == f"sc_{nc}"  # nhiều người chung đứng đầu
+
+    await gw.post(f"/api/auth/users/sc_{nc}/block", headers=a)  # chặn thì không gợi ý nữa
+    got = {u["username"] for u in (await gw.get("/api/auth/users/me/suggestions", params={"limit": 20}, headers=a)).json()}
+    assert f"sc_{nc}" not in got
+
+
+async def test_avatar_upload_set_and_clear(gw):
+    n, h = await _signup(gw, "av")
+    png = b"\x89PNG\r\n\x1a\n" + bytes(32)
+    up = await gw.post("/api/post/media", files={"file": ("a.png", png, "image/png")}, headers=h)
+    assert up.status_code == 201, up.text
+    url = up.json()["url"]
+
+    assert (await gw.patch("/api/auth/users/me", json={"avatar_url": "javascript:alert(1)"}, headers=h)).status_code == 422
+    r = await gw.patch("/api/auth/users/me", json={"avatar_url": url}, headers=h)
+    assert r.status_code == 200 and r.json()["avatar_url"] == url
+    assert (await gw.get("/api/auth/auth/me", headers=h)).json()["avatar_url"] == url
+    pid = (await gw.post("/api/post/posts", json={"content": f"Ảnh {n}"}, headers=h)).json()["id"]
+    assert (await gw.get(f"/api/post/posts/{pid}", headers=h)).json()["author"]["avatar_url"] == url  # bài viết mang theo ảnh
+
+    r = await gw.patch("/api/auth/users/me", json={"avatar_url": ""}, headers=h)  # chuỗi rỗng = xóa ảnh
+    assert r.json()["avatar_url"] is None
 
 
 async def test_gateway_adds_and_keeps_request_id(gw):
@@ -60,12 +147,7 @@ async def test_gateway_rate_limit(gw):
 
 async def test_event_flows_through_rabbitmq_to_search(gw):
     """Post phát PostCreated lên RabbitMQ; Search nhận bất đồng bộ và chỉ mục bài. Poll tối đa ~30 giây (runner CI chậm)."""
-    n = uuid.uuid4().hex[:10]
-    email = f"mq.{n}@example.com"
-    await gw.post("/api/auth/auth/register", json={
-        "email": email, "username": f"mq_{n}", "display_name": "MQ", "password": "Demo1234"})
-    token = (await gw.post("/api/auth/auth/verify-email", json={"email": email, "code": "1234"})).json()["access_token"]
-    h = {"Authorization": f"Bearer {token}"}
+    n, h = await _signup(gw, "mq")
     word = f"zqx{n}"
     r = await gw.post("/api/post/posts", json={"content": f"Thử RabbitMQ {word}"}, headers=h)
     assert r.status_code == 201, r.text
@@ -78,12 +160,7 @@ async def test_event_flows_through_rabbitmq_to_search(gw):
 
 
 async def test_post_media_only_accepts_http_links(gw):
-    n = uuid.uuid4().hex[:10]
-    email = f"media.{n}@example.com"
-    await gw.post("/api/auth/auth/register", json={
-        "email": email, "username": f"media_{n}", "display_name": "Media", "password": "Demo1234"})
-    token = (await gw.post("/api/auth/auth/verify-email", json={"email": email, "code": "1234"})).json()["access_token"]
-    h = {"Authorization": f"Bearer {token}"}
+    _, h = await _signup(gw, "media")
     bad = await gw.post("/api/post/posts", headers=h, json={"media": [{"type": "IMAGE", "url": "javascript:alert(1)"}]})
     assert bad.status_code == 422
     ok = await gw.post("/api/post/posts", headers=h, json={

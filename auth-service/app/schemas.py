@@ -26,6 +26,7 @@ class MeResponse(BaseModel):
     display_name: str
     role: str
     status: str
+    avatar_url: str | None = None
 
 
 # ---------- Quản trị (bước 5) ----------

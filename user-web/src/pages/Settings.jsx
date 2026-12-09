@@ -2,13 +2,25 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fieldErrors, userApi } from '../api'
 import { useAuth } from '../auth'
+import { Icon } from '../components/Icons'
+import { getTheme, setTheme } from '../theme'
 import PageHead from '../components/PageHead'
 import Shell from '../components/Shell'
 import UserRow from '../components/UserRow'
 import PasswordInput from '../components/PasswordInput'
 
+function Head({ icon, title, desc }) {
+  return (
+    <div className="set-head">
+      <span className="set-ico"><Icon name={icon} size={20} /></span>
+      <div><h2>{title}</h2><p className="muted small">{desc}</p></div>
+    </div>
+  )
+}
+
 export default function Settings() {
   const { signOut } = useAuth()
+  const [theme, setMode] = useState(getTheme)
   const [blocks, setBlocks] = useState(null)
   const [pw, setPw] = useState({ old: '', next: '' })
   const [pwMsg, setPwMsg] = useState(null) // { ok, text }
@@ -45,13 +57,30 @@ export default function Settings() {
     <Shell active="settings">
       <PageHead title="Cài đặt" />
       <section className="card settings-card">
-        <h2>Thông báo</h2>
-        <p className="muted small">Chọn loại thông báo bạn muốn nhận.</p>
-        <Link to="/notifications/settings" className="btn btn-outline">Cài đặt thông báo</Link>
+        <Head icon="palette" title="Giao diện" desc="Chọn màu sắc phù hợp với mắt bạn." />
+        <div className="theme-opts" role="group" aria-label="Chế độ giao diện">
+          {[['system', 'monitor', 'Theo hệ thống'], ['light', 'sun', 'Sáng'], ['dark', 'moon', 'Tối']].map(([m, ico, label]) => (
+            <button key={m} type="button" className={`theme-opt t-${m}`} aria-pressed={theme === m}
+              onClick={() => { setTheme(m); setMode(m) }}>
+              <span className="theme-prev" aria-hidden="true"><i /><i /><i /></span>
+              <span className="theme-label"><Icon name={ico} size={16} />{label}</span>
+            </button>
+          ))}
+        </div>
       </section>
 
+      <Link to="/bookmarks" className="card settings-card set-link">
+        <Head icon="bookmark" title="Bài đã lưu" desc="Xem lại những bài bạn đã lưu." />
+        <Icon name="chevron" size={20} className="set-chev" />
+      </Link>
+
+      <Link to="/notifications/settings" className="card settings-card set-link">
+        <Head icon="bell" title="Thông báo" desc="Chọn loại thông báo bạn muốn nhận." />
+        <Icon name="chevron" size={20} className="set-chev" />
+      </Link>
+
       <section className="card settings-card">
-        <h2>Danh sách chặn</h2>
+        <Head icon="block" title="Danh sách chặn" desc="Những người bạn đã chặn." />
         {blocks === null && <p className="muted small">Đang tải…</p>}
         {blocks?.length === 0 && <p className="muted small">Bạn chưa chặn ai.</p>}
         {blocks?.length > 0 && (
@@ -66,7 +95,7 @@ export default function Settings() {
       </section>
 
       <form className="card settings-card" onSubmit={changePassword}>
-        <h2>Đổi mật khẩu</h2>
+        <Head icon="lock" title="Đổi mật khẩu" desc="Dùng mật khẩu mạnh và không trùng với nơi khác." />
         <div className="field"><label htmlFor="old-pw">Mật khẩu hiện tại</label>
           <PasswordInput id="old-pw" autoComplete="current-password" value={pw.old} onChange={(e) => setPw({ ...pw, old: e.target.value })} /></div>
         <div className="field"><label htmlFor="new-pw">Mật khẩu mới</label>
@@ -77,8 +106,7 @@ export default function Settings() {
       </form>
 
       <section className="card settings-card danger-zone">
-        <h2>Xóa tài khoản</h2>
-        <p className="muted small">Tài khoản bị tắt và ẩn khỏi mọi người. Đăng nhập lại trong 30 ngày để khôi phục.</p>
+        <Head icon="trash" title="Xóa tài khoản" desc="Tài khoản bị tắt và ẩn khỏi mọi người. Đăng nhập lại trong 30 ngày để khôi phục." />
         {!confirmDel ? (
           <button type="button" className="btn btn-danger" onClick={() => setConfirmDel(true)}>Xóa tài khoản</button>
         ) : (

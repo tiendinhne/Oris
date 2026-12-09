@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.database import get_db
 from app.errors import api_error
@@ -36,6 +37,14 @@ class UpdateProfile(BaseModel):
     bio: str | None = Field(None, max_length=150)
     avatar_url: str | None = Field(None, max_length=500)
     link_url: str | None = Field(None, max_length=500)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def _avatar(cls, v):
+        # Chỉ nhận ảnh đã tải lên hệ thống hoặc link http(s); chuỗi rỗng = xóa ảnh
+        if v and not (v.startswith("/api/post/media/") or v.lower().startswith(("http://", "https://"))):
+            raise ValueError("Ảnh đại diện phải là link http(s) hoặc ảnh đã tải lên")
+        return v
 
     @field_validator("username")
     @classmethod
@@ -158,6 +167,31 @@ async def my_blocks(me: CurrentUser = Depends(get_current_user), db: AsyncSessio
 
 
 # ---------- cho Post / Feed / Search hỏi (chuyển tiếp token người dùng) ----------
+class Suggestion(UserCard):
+    mutual_count: int  # số người tôi đang theo dõi cũng đang theo dõi người này
+    followed_by: str | None = None  # username của một trong số đó (để hiện "Theo dõi bởi ...")
+
+
+@router.get("/me/suggestions", summary="Gợi ý người để theo dõi", response_model=list[Suggestion])
+async def suggestions(limit: int = Query(5, ge=1, le=20), me: CurrentUser = Depends(get_current_user),
+                      db: AsyncSession = Depends(get_db)):
+    """Người được nhiều người tôi theo dõi theo dõi nhất; chưa ai chung thì lấy người mới nhất.
+    Bỏ qua tôi, người tôi đã theo dõi, người có quan hệ chặn với tôi và tài khoản không hoạt động."""
+    mine = select(Follow.following_id).where(Follow.follower_id == me.id)
+    hidden = set(await db.scalars(select(Block.blocked_id).where(Block.blocker_id == me.id)))
+    hidden |= set(await db.scalars(select(Block.blocker_id).where(Block.blocked_id == me.id)))
+    mutual = func.count(Follow.follower_id)
+    friend = aliased(User)
+    rows = (await db.execute(
+        select(User, mutual, func.min(friend.username))
+        .outerjoin(Follow, (Follow.following_id == User.id) & Follow.follower_id.in_(mine))
+        .outerjoin(friend, friend.id == Follow.follower_id)
+        .where(User.status == UserStatus.ACTIVE, User.id != me.id, User.id.not_in(mine), User.id.not_in(hidden))
+        .group_by(User.id).order_by(mutual.desc(), User.created_at.desc()).limit(limit)
+    )).all()
+    return [Suggestion(**UserCard.model_validate(u, from_attributes=True).model_dump(), mutual_count=n, followed_by=who) for u, n, who in rows]
+
+
 @router.post("/lookup", summary="Tra cứu hàng loạt người dùng theo id / username", response_model=list[UserCard])
 async def lookup(body: LookupRequest, _: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Đổi id <-> username hàng loạt. Không trả tài khoản chưa xác minh hoặc đã tắt."""

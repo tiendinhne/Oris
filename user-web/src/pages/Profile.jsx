@@ -127,7 +127,7 @@ export default function Profile() {
                 {profile.follows_me && !profile.is_me && <span className="tag">Theo dõi bạn</span>}
               </div>
             </div>
-            <Avatar name={profile.display_name} size={72} />
+            <Avatar name={profile.display_name} url={profile.avatar_url} size={72} />
           </div>
           {profile.bio && <p className="profile-bio">{profile.bio}</p>}
           {/* Chỉ http(s): backend không kiểm scheme, javascript: trong href sẽ chạy script khi bấm */}
@@ -167,7 +167,7 @@ export default function Profile() {
           {items.length === 0 && <button type="button" className="linklike" onClick={() => fetchPosts()}>Thử lại</button>}
         </div>
       )}
-      {items.map((p) => <Post key={p.id} post={p} />)}
+      {items.map((p) => <Post key={p.id} post={p} showPinned />)}
       {!loading && !postsError && items.length === 0 && (
         <p className="muted small center">{tab === 'posts' ? 'Chưa có bài viết.' : 'Chưa có trả lời.'}</p>
       )}

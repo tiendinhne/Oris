@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth'
+import Bookmarks from './pages/Bookmarks'
 import Feed from './pages/Feed'
 import FollowList from './pages/FollowList'
 import ForgotPassword from './pages/ForgotPassword'
@@ -40,6 +41,7 @@ export default function App() {
       <Route path="/u/:username" element={<Private><Profile /></Private>} />
       <Route path="/u/:username/:list" element={<Private><FollowList /></Private>} />
       <Route path="/search" element={<Private><Search /></Private>} />
+      <Route path="/bookmarks" element={<Private><Bookmarks /></Private>} />
       <Route path="/hashtag/:name" element={<Private><Hashtag /></Private>} />
       <Route path="/notifications" element={<Private><Notifications /></Private>} />
       <Route path="/notifications/settings" element={<Private><NotificationSettings /></Private>} />
