@@ -46,7 +46,7 @@ async def otp_from_logs(email: str) -> str:
     for _ in range(10):
         out = subprocess.run([DOCKER, "compose", "logs", "--since", "2m", "auth-service"],
                              capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
-        codes = re.findall(rf"\[EMAIL -> {re.escape(email)}\].*?Mã của bạn là (\d+)", out)
+        codes = re.findall(rf"\[EMAIL -> {re.escape(email)}\] (\d+) là mã xác minh", out)
         if codes:
             return codes[-1]
         await asyncio.sleep(0.5)  # log có thể chưa ghi xong

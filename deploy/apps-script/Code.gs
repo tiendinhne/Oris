@@ -1,7 +1,7 @@
 /**
  * Oris – gửi email OTP bằng Gmail của bạn, qua Google Apps Script.
  *
- * Auth Service (EMAIL_WEBHOOK_URL) gửi POST JSON {secret, to, subject, body, name} tới Web App này,
+ * Auth Service (EMAIL_WEBHOOK_URL) gửi POST JSON {secret, to, subject, body, html, name} tới Web App này,
  * script kiểm tra secret rồi gửi thư bằng MailApp từ chính tài khoản Google đã triển khai script.
  * Dùng khi nơi chạy chặn cổng SMTP (Render free) và không có dịch vụ gửi mail khác.
  *
@@ -11,6 +11,7 @@
 
 const MAX_SUBJECT = 200;
 const MAX_BODY = 5000;
+const MAX_HTML = 20000;
 
 function doPost(e) {
   try {
@@ -22,12 +23,15 @@ function doPost(e) {
     const to = String(req.to || '').trim();
     if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) return reply_({ ok: false, error: 'invalid recipient' });
 
-    MailApp.sendEmail({
+    const message = {
       to: to,  // đúng một người nhận: không cho dùng script này để gửi hàng loạt
       subject: String(req.subject || '').slice(0, MAX_SUBJECT),
-      body: String(req.body || '').slice(0, MAX_BODY),
+      body: String(req.body || '').slice(0, MAX_BODY),  // bản chữ trơn, cho trình đọc thư không hiện HTML
       name: String(req.name || 'Oris').slice(0, 60),
-    });
+    };
+    // Có bản HTML thì gửi kèm: thư gồm cả chữ trơn lẫn HTML trông giống thư giao dịch thật, ít bị lọc spam hơn
+    if (req.html) message.htmlBody = String(req.html).slice(0, MAX_HTML);
+    MailApp.sendEmail(message);
     return reply_({ ok: true, remaining: MailApp.getRemainingDailyQuota() });
   } catch (err) {
     return reply_({ ok: false, error: String(err && err.message || err) });

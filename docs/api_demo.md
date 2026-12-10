@@ -54,7 +54,7 @@ Cách dự phòng nếu Tests tab không chạy: gửi request, copy giá trị 
 
 - Tài khoản demo tự tạo: email `apidemo.{{n}}@example.com`, username `apidemo_{{n}}` (A); thêm hậu tố `b` cho B, `c`, `d` cho Phần 2. Mật khẩu `Demo1234`. Các response mẫu bên dưới là **kết quả của một lần chạy thật với `n` = `830368`** (chỉ để tham khảo, đừng gõ lại số này); khi bạn chạy, tên và id trong response sẽ khác.
 - **OTP xác minh email**: tài khoản demo dùng email `@example.com` nên mã 6 số không gửi đi mà nằm trong log:
-  `docker compose logs auth-service | grep apidemo.{{n}}` (dòng `[EMAIL -> ...] Mã của bạn là ...`). Nếu stack chạy với
+  `docker compose logs auth-service | grep apidemo.{{n}}` (dòng `[EMAIL -> ...] <mã> là mã xác minh Oris của bạn`). Nếu stack chạy với
   `MOCK_OTP=1234` (chế độ test/CI) thì mã luôn là `1234`.
 - Admin: `admin@example.com` / `Admin@1234`.
 - Các tài khoản có sẵn `minhanh.ng`, `thuha.le` chỉ dùng để **đọc** (tìm kiếm, hashtag); đừng khóa hay tắt chúng.
