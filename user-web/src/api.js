@@ -41,6 +41,14 @@ export function idempotencyKeys() {
 let onSessionEnd = () => {}
 export const setSessionEndHandler = (fn) => { onSessionEnd = fn }
 
+// Lời nhắn hiện ở trang Đăng nhập khi phiên bị server cắt (tài khoản bị khóa / tắt), đọc một lần rồi xóa
+const NOTICE = 'session_notice'
+export const sessionNotice = {
+  set: (msg) => sessionStorage.setItem(NOTICE, msg),
+  peek: () => sessionStorage.getItem(NOTICE) || '',
+  clear: () => sessionStorage.removeItem(NOTICE),
+}
+
 async function raw(path, { method = 'GET', body, token, idempotencyKey } = {}) {
   const form = body instanceof FormData // tải file lên: để trình duyệt tự đặt Content-Type (kèm boundary)
   const headers = form ? {} : { 'Content-Type': 'application/json' }
@@ -79,6 +87,7 @@ export async function api(path, options = {}) {
       if (fresh) return raw(path, { ...options, token: fresh })
     }
     if (err.status === 401) {
+      if (err.code === 'SESSION_REVOKED') sessionNotice.set(err.message)
       tokens.clear()
       onSessionEnd()
     }

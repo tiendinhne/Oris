@@ -12,7 +12,7 @@ from sqlalchemy.orm import aliased
 
 from app.database import get_db
 from app.errors import api_error
-from app.notify import publish_event
+from app.notify import publish_event, revoke_sessions
 from app.models import Block, Follow, RefreshToken, User, UserStatus
 from app.routers.account import USERNAME_RE, _password
 from app.security import CurrentUser, get_current_user, hash_refresh_token, verify_password
@@ -154,9 +154,10 @@ async def deactivate_me(body: DeleteAccount, me: CurrentUser = Depends(get_curre
         raise api_error(400, "WRONG_PASSWORD", "Mật khẩu không đúng")
     u.status, u.deactivated_at = UserStatus.DEACTIVATED, _now()
     await db.execute(update(RefreshToken).where(RefreshToken.user_id == u.id, RefreshToken.revoked_at.is_(None))
-                     .values(revoked_at=_now()))
+                     .values(revoked_at=u.deactivated_at))
     await db.commit()
     publish_event("UserDeactivated", user_id=str(u.id))
+    revoke_sessions(u.id, u.deactivated_at)
 
 
 @router.get("/me/blocks", summary="Danh sách người tôi đã chặn", response_model=list[UserCard])

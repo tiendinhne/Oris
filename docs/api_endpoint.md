@@ -30,7 +30,7 @@ Tài liệu này liệt kê **mọi endpoint hiện có** của 5 microservice, 
 
 - **Access token** là JWT (HS256) hạn **15 phút**, do auth-service phát; mọi service dùng chung `JWT_SECRET` để tự kiểm tra, không hỏi lại auth-service.
 - **Refresh token** hạn **7 ngày**, lưu băm trong DB, dùng với `POST /auth/refresh` (lấy access token mới) và `POST /auth/logout` (thu hồi phiên của thiết bị hiện tại).
-- Lỗi xác thực: 401 `NOT_AUTHENTICATED` (thiếu token), `TOKEN_EXPIRED` (hết hạn), `INVALID_TOKEN` (sai token hoặc không phải access token).
+- Lỗi xác thực: 401 `NOT_AUTHENTICATED` (thiếu token), `TOKEN_EXPIRED` (hết hạn), `INVALID_TOKEN` (sai token hoặc không phải access token), `SESSION_REVOKED` (tài khoản bị khóa hoặc tự tắt sau khi token được phát: cả 5 service từ chối ngay, không đợi token hết hạn, xem sự kiện `SessionsRevoked`).
 
 ### 1.2 Định dạng lỗi
 
@@ -274,8 +274,10 @@ Dấu `x` là service có nhận sự kiện đó. Với Notification, cột ghi
 | `UserBlocked` | | | x | auth |
 | `UserUnblocked` | | | x | auth |
 | `SystemNotice` | `SYSTEM` | | | post (xóa bài, xử lý báo cáo), auth (khóa tài khoản) |
+| `SessionsRevoked` | x | x | x | auth (khóa, tắt tài khoản); auth và post cũng nhận |
 
 Ghi chú:
 - Body mọi sự kiện là `{name, event_id, ...}`; consumer của Notification đổi tên sự kiện thành `type` (cột Notification ở bảng trên).
 - `SystemNotice` (`{user_id, message}`): thông báo hệ thống, do `system_notification` phát. Post phát khi admin xóa bài (gửi tác giả), duyệt báo cáo (gửi tác giả và người báo cáo), bỏ qua báo cáo (gửi người báo cáo); Auth phát khi khóa tài khoản (kèm email). Notification lưu với `kind = SYSTEM` (luôn bật, không gộp) và đẩy qua SSE.
+- `SessionsRevoked` (`{user_id, at}`): chặn ngay access token đang dùng. Khác các sự kiện khác, mỗi bản chạy của **cả 5 service** nghe qua một queue tạm riêng (exclusive, tự xóa) nên không có `processed_events`; service nhớ trong RAM và trả 401 `SESSION_REVOKED` cho token có `iat` không sau `at`. Notification còn đẩy `event: session_revoked` qua SSE rồi đóng luồng, để giao diện đăng xuất ngay. Giới hạn: service khởi động lại trong 15 phút sau khi khóa thì quên, token cũ dùng được tới khi hết hạn.
 - Mỗi sự kiện mang `event_id` (UUID, cũng là `message_id` trên RabbitMQ). Consumer ghi id vào bảng `processed_events` trong cùng transaction với thay đổi, nên sự kiện giao lại bị bỏ qua.

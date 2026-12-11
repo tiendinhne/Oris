@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { authApi, miscApi, setSessionEndHandler, streamNotifications, tokens } from './api'
+import { authApi, miscApi, sessionNotice, setSessionEndHandler, streamNotifications, tokens } from './api'
 
 const Ctx = createContext(null)
 export const useAuth = () => useContext(Ctx)
@@ -29,6 +29,12 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!me) return undefined
     return streamNotifications((event, data) => {
+      if (event === 'session_revoked') { // admin vừa khóa tài khoản: đăng xuất ngay, không chờ request kế tiếp
+        sessionNotice.set(`${data.message}. Tài khoản của bạn đã bị khóa hoặc đã tắt.`)
+        tokens.clear()
+        setMe(null)
+        return
+      }
       if (event !== 'notification') return
       setUnread(data.unread)
       setLive({ ...data, at: Date.now() })

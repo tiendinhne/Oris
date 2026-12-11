@@ -10,7 +10,7 @@ from app.models import (
     AuditAction, AuditLog, BanType, RefreshToken, TargetType, User, UserBan, UserRole, UserStatus, Violation,
 )
 from app import email_templates
-from app.notify import publish_event, send_email, system_notification
+from app.notify import publish_event, revoke_sessions, send_email, system_notification
 
 VN_TZ = timezone(timedelta(hours=7))  # Việt Nam không đổi giờ theo mùa
 AUTO_BAN_THRESHOLD = 3            # BR-AD2-04
@@ -60,6 +60,7 @@ async def ban_user(db: AsyncSession, user: User, admin_id: uuid.UUID, ban_type: 
     send_email(user.email, email_templates.account_banned(user.display_name, until, reason), to_name=user.display_name)
     system_notification(user.id, notice)
     publish_event("UserBanned", user_id=str(user.id))
+    revoke_sessions(user.id, start)  # access token đang dùng cũng bị chặn ngay
     return ban
 
 

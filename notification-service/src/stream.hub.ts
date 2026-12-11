@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 
-type Sink = { write(chunk: string): unknown }
+type Sink = { write(chunk: string): unknown; end(): unknown }
 
 /** Giữ các kết nối SSE đang mở theo người dùng để đẩy thông báo xuống ngay (trong bộ nhớ một tiến trình). */
 // ponytail: chỉ chạy đúng khi có một bản notification-service; nhiều bản thì cần Redis pub/sub để chuyển sự kiện giữa các bản
@@ -15,7 +15,7 @@ export class StreamHub {
     this.clients.set(userId, set)
     return () => {
       set.delete(res)
-      if (set.size === 0) this.clients.delete(userId)
+      if (set.size === 0 && this.clients.get(userId) === set) this.clients.delete(userId) // có thể đã bị close() thay bằng tập mới
     }
   }
 
@@ -24,6 +24,15 @@ export class StreamHub {
     for (const res of this.clients.get(userId) ?? []) {
       try { res.write(frame) } catch { /* kết nối đã đóng: sự kiện close sẽ gỡ nó */ }
     }
+  }
+
+  /** Gửi sự kiện cuối rồi đóng mọi kết nối của người này (khi phiên bị thu hồi). */
+  close(userId: string, event: string, data: unknown) {
+    this.push(userId, event, data)
+    for (const res of this.clients.get(userId) ?? []) {
+      try { res.end() } catch { /* đã đóng */ }
+    }
+    this.clients.delete(userId)
   }
 
   get connections() {

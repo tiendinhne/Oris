@@ -3,12 +3,13 @@ import asyncio
 import logging
 import smtplib
 import uuid
+from datetime import datetime
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
 import httpx
 
-from app import event_bus
+from app import event_bus, revocation
 from app.config import settings
 from app.email_templates import Email
 
@@ -98,6 +99,13 @@ def send_email(to: str, mail: Email, to_name: str | None = None) -> None:
         return
     log.info("[EMAIL -> %s] %s (đã gửi qua SMTP)", to, mail.subject)
     asyncio.get_running_loop().run_in_executor(None, _smtp_send, to, to_name, mail)
+
+
+def revoke_sessions(user_id, at: datetime) -> None:
+    """Chặn ngay mọi access token đã phát cho người này (khóa, vô hiệu hóa tài khoản), xem app/revocation.py.
+    Refresh token thu hồi trong DB riêng; sự kiện này lo phần access token ở cả 5 service."""
+    revocation.revoke(str(user_id), at.timestamp())  # bản Auth này chặn luôn, không chờ sự kiện quay về
+    publish_event("SessionsRevoked", user_id=str(user_id), at=at.timestamp())
 
 
 def publish_event(name: str, **payload) -> None:
