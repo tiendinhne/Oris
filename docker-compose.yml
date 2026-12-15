@@ -166,6 +166,7 @@ services:
   user-web:
     build: ./user-web
     environment:
+      VITE_GIPHY_API_KEY: ${VITE_GIPHY_API_KEY:-}   # khóa Web SDK GIPHY để chọn GIF khi bình luận; bỏ trống thì ẩn nút GIF
       GATEWAY_URL: http://gateway   # mọi /api/<service>/... đi qua API Gateway
       AUTH_URL: http://auth-service:8000   # dự phòng khi bỏ GATEWAY_URL
       POST_URL: http://post-service:8000

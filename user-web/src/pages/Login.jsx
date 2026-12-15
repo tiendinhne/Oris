@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { authApi } from '../api'
+import { authApi, sessionNotice } from '../api'
 import AuthSplit from '../components/AuthSplit'
 import { useAuth } from '../auth'
 import PasswordInput from '../components/PasswordInput'
@@ -10,8 +10,9 @@ const fmt = (iso) => new Date(iso).toLocaleString('vi-VN')
 export default function Login() {
   const nav = useNavigate()
   const { me, signIn } = useAuth()
-  const [error, setError] = useState('')
+  const [error, setError] = useState(sessionNotice.peek) // phiên vừa bị cắt thì nói rõ lý do
   const [busy, setBusy] = useState(false)
+  useEffect(() => sessionNotice.clear(), [])
 
   if (me) return <Navigate to="/" replace />
 

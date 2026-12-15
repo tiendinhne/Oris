@@ -1,10 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
 
-const EMOJIS = ['😀', '😂', '🥹', '😍', '🥰', '😎', '🤔', '😅', '😭', '😡', '🙏', '👍', '👏', '🔥', '🎉', '❤️', '💔', '✨', '🌟', '💯',
-  '😴', '🤗', '😘', '🙌', '💪', '🎶', '☕', '🍜', '🌧️', '☀️', '🌸', '🐶', '🐱', '📚', '💻', '🚀', '🎮', '⚽', '✈️', '🏠']
+// Thư viện emoji-picker-react (MIT): đủ bộ emoji, tìm kiếm, chia nhóm, nhớ emoji dùng gần đây.
+// Chỉ tải khi mở bảng lần đầu để trang đầu không nặng thêm.
+const Picker = lazy(() => import('emoji-picker-react'))
+const viData = () => import('emoji-picker-react/data/emojis-vi') // tên nhóm và từ khóa tìm kiếm tiếng Việt
 
-// Nút chọn emoji: bấm mở bảng nhỏ, chọn một emoji thì gọi onPick(emoji). Esc hoặc bấm ra ngoài để đóng.
+const CATEGORIES = [
+  { category: 'suggested', name: 'Dùng gần đây' },
+  'smileys_people', 'animals_nature', 'food_drink', 'travel_places', 'activities', 'objects', 'symbols', 'flags',
+]
+const LABELS = {
+  searchPlaceholder: 'Tìm emoji', searchLabel: 'Tìm emoji', searchClear: 'Xóa', searchResultsNone: 'Không tìm thấy emoji',
+  searchResultsOne: '1 kết quả', searchResultsMany: '%n kết quả', categoryNavigation: 'Nhóm emoji',
+  loading: 'Đang tải…', loadingError: 'Không tải được emoji', retryLoading: 'Thử lại',
+  skinToneNeutral: 'Màu da mặc định', skinToneLight: 'Da sáng', skinToneMediumLight: 'Da sáng vừa',
+  skinToneMedium: 'Da trung bình', skinToneMediumDark: 'Da ngăm', skinToneDark: 'Da tối',
+}
+
+// Trang đổi sáng / tối bằng <html data-theme>, không theo hệ điều hành
+export const currentTheme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+
+// Nút chọn emoji: bấm mở bảng, chọn một emoji thì gọi onPick(emoji). Esc hoặc bấm ra ngoài để đóng.
 export default function EmojiPicker({ onPick, disabled }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
@@ -20,13 +37,15 @@ export default function EmojiPicker({ onPick, disabled }) {
 
   return (
     <span className="emoji-wrap" ref={box}>
-      <button type="button" className="tool tool-emoji" aria-label="Chèn emoji" aria-expanded={open} disabled={disabled}
+      <button type="button" className="tool tool-emoji" aria-label="Chèn emoji" title="Emoji" aria-expanded={open} disabled={disabled}
         onClick={() => setOpen((v) => !v)}><Icon name="smile" size={22} /></button>
       {open && (
-        <div className="emoji-grid" role="listbox" aria-label="Chọn emoji">
-          {EMOJIS.map((e) => (
-            <button key={e} type="button" role="option" aria-selected="false" aria-label={e} onClick={() => { onPick(e); setOpen(false) }}>{e}</button>
-          ))}
+        <div className="picker-pop">
+          <Suspense fallback={<p className="muted small picker-loading">Đang tải…</p>}>
+            <Picker emojiData={viData} categories={CATEGORIES} labels={LABELS} colorScheme={currentTheme()}
+              width={320} height={380} lazyLoadEmojis previewConfig={{ showPreview: false }}
+              onEmojiClick={(data) => { onPick(data.emoji); setOpen(false) }} />
+          </Suspense>
         </div>
       )}
     </span>

@@ -9,7 +9,8 @@ from app.errors import api_error
 from app.models import (
     AuditAction, AuditLog, BanType, RefreshToken, TargetType, User, UserBan, UserRole, UserStatus, Violation,
 )
-from app.notify import publish_event, send_email, system_notification
+from app import email_templates
+from app.notify import publish_event, revoke_sessions, send_email, system_notification
 
 VN_TZ = timezone(timedelta(hours=7))  # Việt Nam không đổi giờ theo mùa
 AUTO_BAN_THRESHOLD = 3            # BR-AD2-04
@@ -56,9 +57,10 @@ async def ban_user(db: AsyncSession, user: User, admin_id: uuid.UUID, ban_type: 
     until = f"đến {ban.ends_at.astimezone(VN_TZ):%H:%M %d/%m/%Y}" if ban.ends_at else "vĩnh viễn"
     notice = f"Tài khoản của bạn đã bị khóa {until}. Lý do: {reason}"
     # Người bị khóa không đăng nhập được nên báo qua email; thông báo SYSTEM để họ thấy lại khi được mở khóa
-    send_email(user.email, "Tài khoản Oris bị khóa", notice)
+    send_email(user.email, email_templates.account_banned(user.display_name, until, reason), to_name=user.display_name)
     system_notification(user.id, notice)
     publish_event("UserBanned", user_id=str(user.id))
+    revoke_sessions(user.id, start)  # access token đang dùng cũng bị chặn ngay
     return ban
 
 

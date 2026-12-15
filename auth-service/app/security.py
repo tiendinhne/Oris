@@ -6,6 +6,7 @@ import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app import revocation
 from app.config import settings
 from app.errors import api_error
 
@@ -33,6 +34,8 @@ def decode_access_token(token: str) -> CurrentUser:
         raise api_error(401, "INVALID_TOKEN", "Token không hợp lệ")
     if claims.get("type") != "access":
         raise api_error(401, "INVALID_TOKEN", "Token không hợp lệ")
+    if revocation.is_revoked(claims["sub"], claims.get("iat", 0)):  # bị khóa / vô hiệu hóa sau khi token được phát
+        raise api_error(401, "SESSION_REVOKED", "Phiên đăng nhập đã bị thu hồi, vui lòng đăng nhập lại")
     return CurrentUser(id=uuid.UUID(claims["sub"]), username=claims["username"], role=claims["role"])
 
 

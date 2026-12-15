@@ -15,6 +15,7 @@ from app.config import settings
 from app.database import get_db
 from app.errors import api_error
 from app.models import EmailOtp, PasswordResetToken, RefreshToken, User, UserStatus
+from app import email_templates
 from app.notify import publish_event, send_email
 from app.routers.auth import _issue_tokens
 from app.schemas import TokenResponse
@@ -84,7 +85,8 @@ class ResetPasswordRequest(BaseModel):
 async def _send_otp(db: AsyncSession, user: User) -> None:
     code = settings.mock_otp or f"{secrets.randbelow(10**6):06d}"  # MOCK_OTP chỉ để chạy test
     db.add(EmailOtp(user_id=user.id, code_hash=_sha(code), expires_at=_now() + OTP_TTL))
-    send_email(user.email, "Mã xác minh Oris", f"Mã của bạn là {code}, hiệu lực 10 phút.")
+    minutes = int(OTP_TTL.total_seconds() // 60)
+    send_email(user.email, email_templates.otp(user.display_name, code, minutes), to_name=user.display_name)
 
 
 @router.post("/register", summary="Đăng ký tài khoản (gửi OTP qua email)", status_code=201)
@@ -157,8 +159,9 @@ async def forgot_password(body: EmailRequest, db: AsyncSession = Depends(get_db)
         return
     raw = secrets.token_urlsafe(32)
     db.add(PasswordResetToken(user_id=user.id, token_hash=_sha(raw), expires_at=_now() + RESET_TTL))
-    send_email(user.email, "Đặt lại mật khẩu Oris",
-               f"Mở liên kết {settings.web_base_url}/reset-password?token={raw} (hiệu lực 15 phút, dùng một lần).")
+    link = f"{settings.web_base_url}/reset-password?token={raw}"
+    minutes = int(RESET_TTL.total_seconds() // 60)
+    send_email(user.email, email_templates.reset_password(user.display_name, link, minutes), to_name=user.display_name)
     await db.commit()
 
 

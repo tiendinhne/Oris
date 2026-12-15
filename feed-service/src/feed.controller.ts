@@ -20,6 +20,13 @@ const notHidden = (postCol: string, authorCol: string) => `
 /** Người theo dõi `$2` cộng với chính `$2`: những ai sẽ thấy bài / lượt đăng lại của `$2`. */
 const AUDIENCE = `(SELECT follower_id AS o FROM follow_refs WHERE following_id = $2 UNION SELECT $2::uuid) t`
 
+/**
+ * Chép mọi bài gốc công khai đã biết (post_scores) vào bảng tin của `$1`, giữ thời điểm đăng gốc.
+ * Bài riêng tư không có trong post_scores nên không bị chép. Gắn thêm WHERE để chọn tác giả.
+ */
+export const BACKFILL = `INSERT INTO feed_items (id, owner_id, post_id, author_id, activity_at)
+  SELECT gen_random_uuid(), $1::uuid, s.post_id, s.author_id, s.post_created_at FROM post_scores s`
+
 /** Bảng tin: dựng sẵn từ sự kiện (fan-out on write), nội dung bài lấy từ Post Service khi trả về. */
 @Controller()
 export class FeedController {
@@ -169,9 +176,13 @@ export class FeedController {
         case 'PostUnliked':
           await score(-1)
           break
-        case 'UserFollowed':
-          await q('INSERT INTO follow_refs (follower_id, following_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [uuid(e.actor_id, 'actor_id'), uuid(e.recipient_id, 'recipient_id')])
+        case 'UserFollowed': {
+          const [follower, following] = [uuid(e.actor_id, 'actor_id'), uuid(e.recipient_id, 'recipient_id')]
+          await q('INSERT INTO follow_refs (follower_id, following_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [follower, following])
+          // Bài họ đăng TRƯỚC lúc theo dõi cũng vào bảng tin, giữ thời điểm đăng gốc để xếp đúng thứ tự thời gian
+          await q(BACKFILL + ' WHERE s.author_id = $2 ON CONFLICT DO NOTHING', [follower, following])
           break
+        }
         case 'UserUnfollowed': // bỏ theo dõi thì bài của họ biến khỏi bảng tin
           await q('DELETE FROM follow_refs WHERE follower_id = $1 AND following_id = $2', [uuid(e.actor_id, 'actor_id'), uuid(e.recipient_id, 'recipient_id')])
           await q('DELETE FROM feed_items WHERE owner_id = $1 AND (author_id = $2 OR reposter_id = $2)', [e.actor_id, e.recipient_id])

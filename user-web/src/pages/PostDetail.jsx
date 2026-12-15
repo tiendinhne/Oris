@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { idempotencyKeys, postApi } from '../api'
 import { useAuth } from '../auth'
 import Avatar from '../components/Avatar'
+import EmojiPicker from '../components/EmojiPicker'
+import GifPicker from '../components/GifPicker'
 import { Icon } from '../components/Icons'
 import MentionTextarea from '../components/MentionTextarea'
 import Post from '../components/Post'
@@ -16,6 +18,7 @@ export default function PostDetail() {
   const [cursor, setCursor] = useState(null)
   const [error, setError] = useState('')
   const [text, setText] = useState('')
+  const [gif, setGif] = useState(null) // { type: 'IMAGE', url } chọn từ GIPHY
   const [sending, setSending] = useState(false)
   const keys = useRef(idempotencyKeys()).current
 
@@ -34,10 +37,11 @@ export default function PostDetail() {
     e.preventDefault()
     setSending(true)
     try {
-      const body = { content: text }
+      const body = { content: text.trim() || null, media: gif ? [gif] : [] } // chỉ GIF, không chữ cũng được
       const r = await postApi.reply(id, body, keys.keyFor({ id, ...body }))
       keys.reset()
       setText('')
+      setGif(null)
       setReplies((old) => [r, ...old])
       setPost((p) => ({ ...p, reply_count: p.reply_count + 1 }))
     } catch (err) {
@@ -65,9 +69,19 @@ export default function PostDetail() {
                 <label htmlFor="reply-box" className="muted small">Trả lời {post.author.display_name}</label>
                 <MentionTextarea id="reply-box" rows={2} maxLength={500} placeholder="Viết câu trả lời…"
                   value={text} onChange={(e) => setText(e.target.value)} />
+                {gif && (
+                  <div className="reply-gif">
+                    <img src={gif.url} alt="GIF đã chọn" />
+                    <button type="button" className="composer-remove" aria-label="Bỏ GIF" onClick={() => setGif(null)}><Icon name="close" size={14} /></button>
+                  </div>
+                )}
                 <div className="reply-form-foot">
-                  <span className="muted small">{text.length}/500</span>
-                  <button type="submit" className="btn btn-primary" disabled={!text.trim() || sending}>Trả lời</button>
+                  <div className="reply-tools">
+                    <EmojiPicker disabled={sending} onPick={(e) => setText((t) => (t + e).slice(0, 500))} />
+                    <GifPicker disabled={sending} onPick={setGif} />
+                    <span className="muted small">{text.length}/500</span>
+                  </div>
+                  <button type="submit" className="btn btn-primary" disabled={(!text.trim() && !gif) || sending}>Trả lời</button>
                 </div>
               </div>
             </form>

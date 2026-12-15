@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import engine, get_db
-from app import consumer as consumer_mod, request_log
+from app import consumer as consumer_mod, request_log, revocation
 from app.errors import validation_error_handler
 from app.routers import events, search
 
@@ -16,8 +16,10 @@ from app.routers import events, search
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     consumer = asyncio.create_task(consumer_mod.run_forever())
+    revoker = asyncio.create_task(revocation.run_forever())
     yield
     consumer.cancel()
+    revoker.cancel()
     await engine.dispose()
 
 
