@@ -18,7 +18,7 @@ function doPost(e) {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const secret = PropertiesService.getScriptProperties().getProperty('WEBHOOK_SECRET');
     if (!secret) return reply_({ ok: false, error: 'WEBHOOK_SECRET chưa được đặt trong Script properties' });
-    if (req.secret !== secret) return reply_({ ok: false, error: 'unauthorized' });
+    if (req.secret !== secret) { Logger.log('TU CHOI: secret sai (to=%s)', req.to); return reply_({ ok: false, error: 'unauthorized' }); }
 
     const to = String(req.to || '').trim();
     if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) return reply_({ ok: false, error: 'invalid recipient' });
@@ -32,8 +32,10 @@ function doPost(e) {
     // Có bản HTML thì gửi kèm: thư gồm cả chữ trơn lẫn HTML trông giống thư giao dịch thật, ít bị lọc spam hơn
     if (req.html) message.htmlBody = String(req.html).slice(0, MAX_HTML);
     MailApp.sendEmail(message);
+    Logger.log('DA GUI toi %s | subject=%s | con %s thu', to, message.subject, MailApp.getRemainingDailyQuota());
     return reply_({ ok: true, remaining: MailApp.getRemainingDailyQuota() });
   } catch (err) {
+    Logger.log('LOI: %s', String(err && err.message || err));
     return reply_({ ok: false, error: String(err && err.message || err) });
   }
 }
